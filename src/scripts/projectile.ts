@@ -200,6 +200,12 @@ export class Projectile {
 
         const position = this.mesh.position;
 
+        // Projétil bateu em parede ou obstáculo da arena.
+        if (Arena.hitsWall(position.x, position.z)) {
+            this.releaseMesh();
+            return false;
+        }
+
         const minX = Math.floor(
             (position.x - searchRadius) / cellSize
         );

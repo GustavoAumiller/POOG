@@ -2,7 +2,7 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { IScript } from "babylonjs-editor-tools";
 import { ENEMIES, EnemyStats, getDamageMultiplier } from "../entities/enemy";
-import { GameState } from "../gameState";
+import { GameState, frameScale } from "../gameState";
 import EnemySpawner from "./EnemySpawner";
 import {AdvancedDynamicTexture, Rectangle} from "@babylonjs/gui";
 import type { Scene } from "@babylonjs/core/scene";
@@ -167,9 +167,7 @@ export default class EnemyIA implements IScript {
 
         if (!player) return;
 
-        if (this.mesh.intersectsMesh(player, false)) {
-            this.takedmg(1, false);
-        }
+        // O dano de contato no jogador é tratado em moving.ts (checkEnemyCollisions).
 
         const dx = player.position.x - this.mesh.position.x;
         const dz = player.position.z - this.mesh.position.z;
@@ -181,11 +179,12 @@ export default class EnemyIA implements IScript {
 
         if (distanceSquared > stopDistance * stopDistance) {
             const distance = Math.sqrt(distanceSquared);
+            const step = this.stats.speed * frameScale(scene.getEngine().getDeltaTime());
 
             this.movementDirection.set(
-                (dx / distance) * this.stats.speed,
+                (dx / distance) * step,
                 0,
-                (dz / distance) * this.stats.speed
+                (dz / distance) * step
             );
 
             this.mesh.moveWithCollisions(this.movementDirection);
