@@ -413,3 +413,50 @@ export function applyGroundTexture(
 
     return ground;
 }
+
+
+/** Tijolos escuros para as paredes externas. */
+export function createWallTexture(scene: Scene): DynamicTexture {
+    return make(scene, "tex-wall", 512, (ctx, s, rand) => {
+        ctx.fillStyle = "#1c1f27";
+        ctx.fillRect(0, 0, s, s);
+        const rows = 8, bw = s / 4, bh = s / rows;
+        for (let r = 0; r < rows; r++) {
+            const off = r % 2 ? bw / 2 : 0;
+            for (let c = -1; c < 5; c++) {
+                const v = 70 + Math.floor(rand() * 30);
+                ctx.fillStyle = `rgb(${v},${v + 4},${v + 14})`;
+                ctx.fillRect(c * bw + off + 2, r * bh + 2, bw - 4, bh - 4);
+            }
+        }
+        speckle(ctx, s, rand, 5000, 0.08);
+    }, 1, 1, 11);
+}
+
+/** Bloco de metal com faixas de alerta amarelas e pretas no topo e na base. */
+export function createObstacleTexture(scene: Scene): DynamicTexture {
+    return make(scene, "tex-obstacle", 256, (ctx, s, rand) => {
+        ctx.fillStyle = "#7d5230";
+        ctx.fillRect(0, 0, s, s);
+        speckle(ctx, s, rand, 2500, 0.12);
+        ctx.strokeStyle = "rgba(0,0,0,0.4)";
+        ctx.lineWidth = 4;
+        ctx.strokeRect(2, 2, s - 4, s - 4);
+
+        const band = 32; // 256 é múltiplo do período (64), então a faixa emenda sem costura
+        for (const y of [0, s - band]) {
+            ctx.fillStyle = "#14141a";
+            ctx.fillRect(0, y, s, band);
+            ctx.fillStyle = "#e8b923";
+            for (let x = -band; x < s; x += band * 2) {
+                ctx.beginPath();
+                ctx.moveTo(x, y + band);
+                ctx.lineTo(x + band, y);
+                ctx.lineTo(x + band * 2, y);
+                ctx.lineTo(x + band, y + band);
+                ctx.closePath();
+                ctx.fill();
+            }
+        }
+    }, 1, 1, 3);
+}
