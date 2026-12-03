@@ -10,7 +10,7 @@ import {
 } from "@babylonjs/core";
 
 import { getWeapon } from "../entities/guns";
-
+import { Arena } from "../entities/arena"
 type ProjectileGrid = {
     cells: Map<string, AbstractMesh[]>;
     buckets: AbstractMesh[][];
@@ -560,6 +560,12 @@ export class Projectile {
         this.mesh.position.x += this.direction.x * movement;
         this.mesh.position.y += this.direction.y * movement;
         this.mesh.position.z += this.direction.z * movement;
+
+        // Projétil bateu em parede ou obstáculo da arena
+        if (Arena.hitsWall(this.mesh.position.x, this.mesh.position.z)) {
+            this.releaseMesh();
+            return false;
+        }
 
         if (this.checkEnemyCollisions(enemies) === 1) {
             return false;

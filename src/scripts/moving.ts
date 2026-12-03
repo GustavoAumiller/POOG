@@ -264,7 +264,7 @@ export default class SceneComponent implements IScript {
             this.mesh.rotation = this.mesh.rotationQuaternion.toEulerAngles();
             this.mesh.rotationQuaternion = null;
         }
-
+        this.mesh.ellipsoid = this.mesh.getBoundingInfo().boundingBox.extendSizeWorld.clone();
         this.playerModel = new PlayerModel(this.mesh);
 
         document.addEventListener("keydown", (e) => {

@@ -7,9 +7,8 @@ import { Engine } from "@babylonjs/core/Engines/engine";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { SceneLoaderFlags } from "@babylonjs/core/Loading/sceneLoaderFlags";
 import { HavokPlugin } from "@babylonjs/core/Physics/v2/Plugins/havokPlugin";
-import { applyGroundTexture } from "@/entities/textures";
 import HavokPhysics from "@babylonjs/havok";
-
+import { createArena } from "@/entities/arena";
 import "@babylonjs/core/Loading/loadingScreen";
 import "@babylonjs/core/Loading/Plugins/babylonFileLoader";
 
@@ -90,7 +89,8 @@ export default function Home() {
 
 		// Configura projeção perspectiva e as fontes de luz demonstráveis.
 		const disposeVisualization = setupVisualization(scene);
-		applyGroundTexture(scene, 40);
+		const disposeArena = createArena(scene);
+		scene.onDisposeObservable.addOnce(disposeArena);
 		scene.onDisposeObservable.addOnce(disposeVisualization);
 
 		engine.runRenderLoop(() => {
