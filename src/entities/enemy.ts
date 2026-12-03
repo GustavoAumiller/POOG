@@ -25,7 +25,7 @@ export const ENEMIES = {
         hp: 10,
         dmg: 1,
         speed: 4,
-        size: 160,
+        size: 400,
         type: 0,
         xpDrop: 100,
         texture: "assets/Textures/inimigo_2.jpg"
@@ -35,7 +35,7 @@ export const ENEMIES = {
         hp: 22,
         dmg: 1,
         speed: 3,
-        size: 400,
+        size: 160,
         type: 1,
         xpDrop: 100,
         texture: "assets/Textures/inimigo_3.jpg"

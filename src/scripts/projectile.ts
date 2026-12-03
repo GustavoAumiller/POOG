@@ -10,6 +10,7 @@ import {
 } from "@babylonjs/core";
 
 import { getWeapon } from "../entities/guns";
+import { createBulletBase } from "../entities/bulletModel";
 
 type ProjectileGrid = {
     cells: Map<string, AbstractMesh[]>;
@@ -411,17 +412,25 @@ export class Projectile {
 
         // Cria a malha-base somente quando necessário.
         if (!base || base.isDisposed()) {
-            base = MeshBuilder.CreateSphere(
-                `ProjectileBase_${meshKey}`,
-                { diameter },
-                scene
-            );
+            // Modelo da bala (pistola, sniper, metralhadora ou shotgun);
+            // se a arma não tiver modelo, usa a esfera de antes.
+            const modelBase = createBulletBase(scene, weaponId, diameter);
 
-            base.material = this.getOrCreateMaterial(
-                scene,
-                weaponId,
-                weapon.color
-            );
+            if (modelBase) {
+                base = modelBase;
+            } else {
+                base = MeshBuilder.CreateSphere(
+                    `ProjectileBase_${meshKey}`,
+                    { diameter },
+                    scene
+                );
+
+                base.material = this.getOrCreateMaterial(
+                    scene,
+                    weaponId,
+                    weapon.color
+                );
+            }
 
             base.setEnabled(false);
             base.isPickable = false;
@@ -461,6 +470,9 @@ export class Projectile {
                 meshKey,
                 posicaoInicial
             );
+
+            // A ponta do modelo (+Z) aponta para onde o tiro vai.
+            projectileMesh.lookAt(projectileMesh.position.add(spreadDir));
 
             const projectile = new Projectile(
                 projectileMesh,

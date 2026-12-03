@@ -8,6 +8,7 @@ import { ENEMIES } from "../entities/enemy";
 import { GameState } from "../gameState";
 import {AdvancedDynamicTexture, Rectangle} from "@babylonjs/gui";
 import { getEnemyMaterial } from "../entities/textures";
+import { EnemyModel } from "../entities/enemyModel";
 export default class EnemySpawner implements IScript {
 
     private spawnCooldown = 3000;
@@ -72,7 +73,21 @@ export default class EnemySpawner implements IScript {
         const spawnPosition = this.mesh.position.add(new Vector3(offsetX, 0, offsetZ));
         spawnPosition.y = groundY + (scaledSize / 2);
         enemyMesh.position = spawnPosition;
-        enemyMesh.material = getEnemyMaterial(this.mesh.getScene(), enemyType);
+        enemyMesh.metadata = enemyMesh.metadata ?? {};
+
+        // Modelo visual (mesmo esquema do robô): o cubo fica invisível e continua cuidando das colisões.
+        let model: EnemyModel | null = null;
+        try {
+            model = new EnemyModel(enemyMesh, enemyType);
+        } catch (error) {
+            console.warn(`Não foi possível criar o modelo do inimigo "${enemyType}"`, error);
+        }
+        enemyMesh.metadata.enemyModel = model;
+
+        // Sem modelo, volta ao cubo com textura.
+        if (!model) {
+            enemyMesh.material = getEnemyMaterial(this.mesh.getScene(), enemyType);
+        }
 
         enemyMesh.metadata = enemyMesh.metadata ?? {};
         const scaledStats = {
