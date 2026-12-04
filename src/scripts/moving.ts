@@ -1,9 +1,9 @@
 import { Vector3, Mesh, AbstractMesh } from "@babylonjs/core";
 import { IScript } from "babylonjs-editor-tools";
 import { Projectile } from "./projectile";
-import { PLAYER } from "../entities/player";
+import { PLAYER, PlayerStats } from "../entities/player";
 import { PlayerModel } from "../entities/playerModel";
-import { GameState } from "../gameState";
+import { GameState, frameScale } from "../gameState";
 import { getRandomUpgrades, Upgrade } from "../entities/upgrade";
 import { getWeapon } from "../entities/guns";
 import EnemySpawner from "./EnemySpawner";
@@ -20,7 +20,8 @@ const CAMERA_KEYS: { [code: string]: number } = {
 };
 
 export default class SceneComponent implements IScript {
-    public statsP = PLAYER.player1;
+    // Cópia: upgrades e dano não podem alterar o objeto base em entities/player.ts.
+    public statsP: PlayerStats = { ...PLAYER.player1, weapons: [...PLAYER.player1.weapons] };
     private speed = this.statsP.speed;
     private projectiles: Projectile[] = [];
     private lastDamageTime = 0;
@@ -37,6 +38,9 @@ export default class SceneComponent implements IScript {
     private targetUpdateTimer = 0;
     private targetUpdateInterval = 100;
     private currentTarget: AbstractMesh | null = null;
+    private onKeyDown?: (e: KeyboardEvent) => void;
+    private onKeyUp?: (e: KeyboardEvent) => void;
+    private onPointerLockChange?: () => void;
 
 
     public addXp(amount: number): void {
@@ -267,7 +271,7 @@ export default class SceneComponent implements IScript {
         this.mesh.ellipsoid = this.mesh.getBoundingInfo().boundingBox.extendSizeWorld.clone();
         this.playerModel = new PlayerModel(this.mesh);
 
-        document.addEventListener("keydown", (e) => {
+        this.onKeyDown = (e: KeyboardEvent) => {
             if (e.code === "Escape") {
                 this.pauseGame();
                 return;
@@ -283,22 +287,26 @@ export default class SceneComponent implements IScript {
             if (!GameState.isPaused && !GameState.isGameOver) {
                 inputMap[e.code] = true;
             }
-        });
+        };
 
-        document.addEventListener("pointerlockchange", () => {
+        this.onPointerLockChange = () => {
             if (document.pointerLockElement === canvas) {
                 this.pointerWasLocked = true;       // a trava foi concedida
             } else if (this.pointerWasLocked) {
                 this.pointerWasLocked = false;      // o navegador tirou a trava (Esc)
                 this.pauseGame();
             }
-        });
+        };
+
+        this.onKeyUp = (e: KeyboardEvent) => {
+            inputMap[e.code] = false;
+        };
+
+        document.addEventListener("keydown", this.onKeyDown);
+        document.addEventListener("keyup", this.onKeyUp);
+        document.addEventListener("pointerlockchange", this.onPointerLockChange);
 
         this.ui = AdvancedDynamicTexture.CreateFullscreenUI("UI",true,this.mesh.getScene());
-
-        document.addEventListener("keyup", (e) => {
-            inputMap[e.code] = false;
-        });
 
         this.timerText = new TextBlock();
 
@@ -562,7 +570,7 @@ export default class SceneComponent implements IScript {
  
         const previousPosition = this.mesh.position.clone();
         if (move.lengthSquared() > 0) {
-            move.normalize().scaleInPlace(this.speed);
+            move.normalize().scaleInPlace(this.speed * frameScale(dt));
             this.mesh.moveWithCollisions(move);
         }
 
@@ -580,6 +588,15 @@ export default class SceneComponent implements IScript {
     }
 
     public onStop(): void {
+        if (this.onKeyDown) document.removeEventListener("keydown", this.onKeyDown);
+        if (this.onKeyUp) document.removeEventListener("keyup", this.onKeyUp);
+        if (this.onPointerLockChange) document.removeEventListener("pointerlockchange", this.onPointerLockChange);
+        for (const k in inputMap) inputMap[k] = false;
+        for (const id of ["start-screen", "pause-screen", "upgrade-screen", "game-over-screen"]) {
+            document.getElementById(id)?.remove();
+        }
+        this.ui?.dispose();
+
         this.playerModel?.dispose();
         this.playerModel = undefined;
     }

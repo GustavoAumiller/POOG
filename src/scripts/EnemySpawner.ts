@@ -21,7 +21,14 @@ export default class EnemySpawner implements IScript {
 
     public constructor(public mesh: Mesh) {}
 
-    public onStart(): void {}
+    // A lista é estática: limpa ao iniciar e ao parar para não sobrar inimigo de uma cena antiga.
+    public onStart(): void {
+        EnemySpawner.enemies.length = 0;
+    }
+
+    public onStop(): void {
+        EnemySpawner.enemies.length = 0;
+    }
 
     public async onUpdate(): Promise<void> {
         if (GameState.isPaused || GameState.isGameOver) return;
@@ -80,6 +87,7 @@ export default class EnemySpawner implements IScript {
             hp: Math.round(stats.hp * mult.hp),
             maxHp: Math.round(stats.maxHp * mult.hp),
             xpDrop: Math.round(stats.xpDrop * mult.xp),
+            speed: stats.speed * mult.speed,
         };
 
         await applyScriptOnObject(enemyMesh, EnemyIA);
