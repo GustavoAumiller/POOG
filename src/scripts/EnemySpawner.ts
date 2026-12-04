@@ -2,11 +2,12 @@ import { Mesh, MeshBuilder } from "@babylonjs/core/Meshes";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { IScript, applyScriptOnObject } from "babylonjs-editor-tools";
 import EnemyIA from "./EnemyIA";
-import { ENEMIES } from "../entities/enemy";
+import { ENEMIES, EnemyStats } from "../entities/enemy";
 import { GameState } from "../gameState";
 import { getEnemyMaterial } from "../entities/textures";
 import { EnemyModel } from "../entities/enemyModel";
 import { Arena, ARENA } from "../entities/arena";
+import { BOSS, BossHealth, getBossEncounters, getBossStats } from "../entities/boss";
 
 // Tempo de partida em que cada tipo passa a aparecer: slimes no início, goblins aos 2 min, orcs aos 5 min.
 const ENEMY_UNLOCK_MS: { [type in keyof typeof ENEMIES]: number } = {
@@ -27,6 +28,7 @@ export default class EnemySpawner implements IScript {
     private maxAliveEnemies = 200;
     public static enemies: Mesh[] = [];
     private gameTime = 0;
+    private bossMesh: Mesh | null = null;
 
 
     public constructor(public mesh: Mesh) {}
@@ -37,10 +39,13 @@ export default class EnemySpawner implements IScript {
     }
 
     public onStop(): void {
+        this.bossMesh?.dispose();
+        this.bossMesh = null;
+        getBossEncounters(this.mesh.getScene()).reset();
         EnemySpawner.enemies.length = 0;
     }
 
-    public async onUpdate(): Promise<void> {
+    public onUpdate(): void {
         if (GameState.isPaused || GameState.isGameOver) return;
 
         const dt = this.mesh.getScene().getEngine().getDeltaTime();
@@ -48,10 +53,14 @@ export default class EnemySpawner implements IScript {
         this.timeSinceLastSpawn += dt;
         this.gameTime += dt;
 
+        const encounters = getBossEncounters(this.mesh.getScene());
+        const bossLevel = encounters.advance(dt);
+        if (bossLevel !== null) this.spawnBoss(bossLevel);
+
         if (this.timeSinceLastSpawn >= this.currentSpawnInterval()) {
             this.timeSinceLastSpawn = 0;
             if (EnemySpawner.enemies.length < this.maxAliveEnemies) {
-                await this.spawnEnemy();
+                this.spawnEnemy();
             }
         }
     }
@@ -80,7 +89,7 @@ export default class EnemySpawner implements IScript {
         return keys[randomIndex];
     }
 
-    private async spawnEnemy(): Promise<void> {
+    private spawnEnemy(): void {
         const scene = this.mesh.getScene();
 
         const enemyType = this.getRandomEnemyType();
@@ -95,12 +104,73 @@ export default class EnemySpawner implements IScript {
         const spot = Arena.randomSpawn(center.x, center.z, this.minSpawnRadius, this.maxSpawnRadius, radius);
         if (!spot) return; // sem lugar livre agora; tenta no próximo ciclo
 
-        const enemyMesh = MeshBuilder.CreateBox("Enemy", { size: scaledSize }, scene);
+        this.createEnemy(enemyType, {
+            ...stats,
+            hp: Math.round(stats.hp * mult.hp),
+            maxHp: Math.round(stats.maxHp * mult.hp),
+            xpDrop: Math.round(stats.xpDrop * mult.xp),
+        }, spot);
+    }
+
+    private spawnBoss(level: number): void {
+        const scene = this.mesh.getScene();
+        const encounters = getBossEncounters(scene);
+        const player = scene.getMeshByName("Player");
+        if (!player) {
+            encounters.retrySpawn();
+            return;
+        }
+        const stats = getBossStats(level);
+        player.computeWorldMatrix(true);
+        const minDistance = BOSS.minSpawnDistance + stats.size / 2
+            + player.getBoundingInfo().boundingSphere.radiusWorld;
+        const spot = Arena.randomEdgeSpawn(player.position.x, player.position.z, minDistance, stats.size / 2);
+        if (!spot) {
+            encounters.retrySpawn();
+            return;
+        }
+
+        // A skin não depende do tempo de desbloqueio dos mobs comuns.
+        const kinds = Object.keys(ENEMIES) as (keyof typeof ENEMIES)[];
+        const kind = kinds[Math.floor(Math.random() * kinds.length)];
+        const boss: BossHealth = { level, kind, hp: stats.hp, maxHp: stats.maxHp };
+        try {
+            const mesh = this.createEnemy(kind, stats, spot, boss);
+            if (!encounters.activate(boss)) {
+                mesh.dispose();
+                return;
+            }
+            this.bossMesh = mesh;
+            mesh.onDisposeObservable.addOnce(() => {
+                encounters.finish(boss);
+                if (this.bossMesh === mesh) this.bossMesh = null;
+            });
+        } catch (error) {
+            encounters.retrySpawn();
+            console.warn("Não foi possível criar o boss; uma nova tentativa será feita.", error);
+        }
+    }
+
+    private createEnemy(
+        enemyType: keyof typeof ENEMIES,
+        stats: EnemyStats,
+        spot: { x: number; z: number },
+        boss?: BossHealth,
+    ): Mesh {
+        const scene = this.mesh.getScene();
+        const radius = stats.size / 2;
+        const enemyMesh = MeshBuilder.CreateBox(boss ? "Boss" : "Enemy", { size: stats.size }, scene);
         EnemySpawner.enemies.push(enemyMesh);
+        enemyMesh.onDisposeObservable.addOnce(() => {
+            const index = EnemySpawner.enemies.indexOf(enemyMesh);
+            if (index !== -1) EnemySpawner.enemies.splice(index, 1);
+        });
         // Apoia o inimigo no chão da arena (o centro da caixa fica a "radius" acima do piso).
         enemyMesh.position.set(spot.x, ARENA.floorY + radius, spot.z);
         enemyMesh.ellipsoid = new Vector3(radius, radius, radius);
         enemyMesh.metadata = enemyMesh.metadata ?? {};
+        enemyMesh.metadata.initialStats = { ...stats };
+        enemyMesh.metadata.boss = boss;
 
         // Modelo visual (mesmo esquema do robô): o cubo fica invisível e continua cuidando das colisões.
         let model: EnemyModel | null = null;
@@ -116,15 +186,13 @@ export default class EnemySpawner implements IScript {
             enemyMesh.material = getEnemyMaterial(scene, enemyType);
         }
 
-        enemyMesh.metadata.initialStats = {
-            ...stats,
-            hp: Math.round(stats.hp * mult.hp),
-            maxHp: Math.round(stats.maxHp * mult.hp),
-            xpDrop: Math.round(stats.xpDrop * mult.xp),
-            speed: stats.speed,
-        };
-
-        await applyScriptOnObject(enemyMesh, EnemyIA);
+        try {
+            applyScriptOnObject(enemyMesh, EnemyIA);
+        } catch (error) {
+            enemyMesh.dispose();
+            throw error;
+        }
+        return enemyMesh;
     }
 
 }

@@ -4,11 +4,11 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { IScript } from "babylonjs-editor-tools";
 import { ENEMIES, EnemyStats } from "../entities/enemy";
 import { GameState, frameScale } from "../gameState";
-import EnemySpawner from "./EnemySpawner";
 import {AdvancedDynamicTexture, Rectangle} from "@babylonjs/gui";
 import type { Scene } from "@babylonjs/core/scene";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { EnemyModel } from "../entities/enemyModel";
+import type { BossHealth } from "../entities/boss";
 
 const playerCache = new WeakMap<Scene, AbstractMesh>();
 
@@ -76,8 +76,9 @@ export default class EnemyIA implements IScript {
     private movementDirection = Vector3.Zero();
     private facingDirection = Vector3.Zero();
     private previousPosition = Vector3.Zero();
-    private hpBg!: Rectangle;
-    private hpBar!: Rectangle;
+    private hpBg?: Rectangle;
+    private hpBar?: Rectangle;
+    private boss?: BossHealth;
 
     public constructor(public mesh: Mesh) {}
 
@@ -93,6 +94,9 @@ export default class EnemyIA implements IScript {
 
         this.enemyExtentX =
             this.mesh.getBoundingInfo().boundingBox.extendSizeWorld.x;
+        this.boss = this.mesh.metadata.boss;
+        // Boss usa somente a barra fixa do HUD.
+        if (this.boss) return;
         const ui = getEnemyHealthUI(this.mesh.getScene());
 
         this.hpBg = new Rectangle();
@@ -127,7 +131,7 @@ export default class EnemyIA implements IScript {
 
     public takedmg(amount: number, fromProjectile: boolean = false): void {
 
-        if (this.dead || this.mesh.isDisposed()) {
+        if (this.dead || this.mesh.isDisposed() || GameState.isPaused || GameState.isGameOver) {
             return;
         }
 
@@ -142,26 +146,26 @@ export default class EnemyIA implements IScript {
 
         this.stats.hp -= finalDamage;
 
-        const percent = this.stats.hp / this.stats.maxHp;
+        const percent = Math.max(0, Math.min(1, this.stats.hp / this.stats.maxHp));
 
-        this.hpBar.width = `${percent * 100}%`;
-        this.hpBg.isVisible = true;
+        if (this.boss) this.boss.hp = Math.max(0, this.stats.hp);
+        if (this.hpBar) this.hpBar.width = `${percent * 100}%`;
+        if (this.hpBg) this.hpBg.isVisible = true;
 
         if (this.stats.hp <= 0) {
             this.dead = true;
-            const index = EnemySpawner.enemies.indexOf(this.mesh);
             const player = getPlayer(this.mesh.getScene());
             const playerComponent = player?.metadata?.playerComponent;
 
-            if (playerComponent && typeof playerComponent.addXp === "function") {
+            this.mesh.dispose();
+            if (!this.boss && playerComponent && typeof playerComponent.addXp === "function") {
                 playerComponent?.addXp(this.stats.xpDrop);
             }
-            if (index !== -1) {
-                EnemySpawner.enemies.splice(index, 1);
-            }
-            this.hpBg.dispose();
-            this.mesh.dispose();
         }
+    }
+
+    public onStop(): void {
+        this.hpBg?.dispose();
     }
 
 

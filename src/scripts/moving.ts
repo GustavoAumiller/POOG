@@ -11,6 +11,7 @@ import EnemySpawner from "./EnemySpawner";
 import { CameraManager } from "./cameraManager";
 import { ARENA } from "../entities/arena";
 import { GameUI } from "../ui/gameUI";
+import { getBossEncounters } from "../entities/boss";
 
 const inputMap: { [key: string]: boolean } = {};
 
@@ -66,6 +67,7 @@ export default class SceneComponent implements IScript {
     private levelUp(): void {
         this.statsP.xp -= this.statsP.xpToNextLevel;
         this.statsP.level += 1;
+        getBossEncounters(this.mesh.getScene()).reachLevel(this.statsP.level);
         this.statsP.xpToNextLevel = Math.floor(this.statsP.xpToNextLevel * 1.3);
         GameState.isPaused = true;
         this.showUpgradeScreen();
@@ -115,6 +117,7 @@ export default class SceneComponent implements IScript {
 
     private triggerGameOver(): void {
         GameState.isGameOver = true;
+        this.hud?.setBoss(null, null);
         this.unlockPointer();
         this.hud?.showGameOver(
             {
@@ -305,7 +308,9 @@ export default class SceneComponent implements IScript {
             const dx = this.mesh.position.x - enemy.position.x;
             const dz = this.mesh.position.z - enemy.position.z;
 
-            if (dx * dx + dz * dz > 300 * 300) {
+            const reach = (enemy.metadata?.initialStats?.size ?? 40) / 2
+                + this.mesh.getBoundingInfo().boundingSphere.radiusWorld;
+            if (dx * dx + dz * dz > reach * reach) {
                 continue;
             }
 
@@ -318,6 +323,10 @@ export default class SceneComponent implements IScript {
     }
 
     public onUpdate(): void {
+        if (!GameState.isGameOver) {
+            const encounters = getBossEncounters(this.mesh.getScene());
+            this.hud?.setBoss(encounters.active, encounters.warningLevel);
+        }
         if (GameState.isPaused || GameState.isGameOver) return;
 
         const dt = this.mesh.getScene().getEngine().getDeltaTime();

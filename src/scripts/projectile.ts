@@ -312,7 +312,7 @@ export class Projectile {
         enemies: AbstractMesh[]
     ): Projectile[] {
         const cellSize = 125;
-        const searchRadius = 250;
+        let largestEnemyRadius = 0;
 
         // Encontra o primeiro projétil ainda válido para identificar a cena.
         let scene: Scene | null = null;
@@ -343,6 +343,7 @@ export class Projectile {
         // Distribui os inimigos pelas células.
         for (const enemy of enemies) {
             if (enemy.isDisposed()) continue;
+            largestEnemyRadius = Math.max(largestEnemyRadius, (enemy.metadata?.initialStats?.size ?? 40) / 2);
 
             const cellX = Math.floor(
                 enemy.position.x / cellSize
@@ -390,7 +391,7 @@ export class Projectile {
                 projectile.updateFromGrid(
                     grid.cells,
                     cellSize,
-                    searchRadius,
+                    Math.max(250, largestEnemyRadius + projectile.radius),
                     dt,
                     enemies
                 )
@@ -682,8 +683,6 @@ export class Projectile {
             const dz = this.mesh.position.z - enemy.position.z;
 
             const distanceSquared = dx * dx + dz * dz;
-
-            if (distanceSquared > 250 * 250) continue;
 
             const enemyRadius =
                 (enemy.metadata?.initialStats?.size ?? 40) / 2;
