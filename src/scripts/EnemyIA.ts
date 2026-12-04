@@ -1,7 +1,8 @@
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { IScript } from "babylonjs-editor-tools";
-import { ENEMIES, EnemyStats, getDamageMultiplier } from "../entities/enemy";
+import { ENEMIES, EnemyStats } from "../entities/enemy";
 import { GameState, frameScale } from "../gameState";
 import EnemySpawner from "./EnemySpawner";
 import {AdvancedDynamicTexture, Rectangle} from "@babylonjs/gui";
@@ -114,8 +115,14 @@ export default class EnemyIA implements IScript {
         this.hpBar.background = "red";
         this.hpBar.horizontalAlignment = Rectangle.HORIZONTAL_ALIGNMENT_LEFT;
 
-        this.hpBg.linkWithMesh(this.mesh);
-        this.hpBg.linkOffsetY = -20;
+        // A barra fica no topo de cada inimigo (eles têm alturas diferentes), não numa altura fixa.
+        const topAnchor = new TransformNode("enemy-hp-anchor", this.mesh.getScene());
+        topAnchor.parent = this.mesh;
+        topAnchor.position.y = this.mesh.getBoundingInfo().boundingBox.extendSize.y;
+        this.hpBg.linkWithMesh(topAnchor);
+        this.hpBg.linkOffsetY = -12;
+        // A barra só aparece depois que o inimigo leva dano.
+        this.hpBg.isVisible = false;
     }
 
     public takedmg(amount: number, fromProjectile: boolean = false): void {
@@ -130,8 +137,7 @@ export default class EnemyIA implements IScript {
             this.lastContactDamageTime = now;
         }
 
-        const multiplier = fromProjectile ? getDamageMultiplier(this.stats.type) : 1;
-        const finalDamage = amount * multiplier;
+        const finalDamage = amount;
 
 
         this.stats.hp -= finalDamage;
@@ -139,6 +145,7 @@ export default class EnemyIA implements IScript {
         const percent = this.stats.hp / this.stats.maxHp;
 
         this.hpBar.width = `${percent * 100}%`;
+        this.hpBg.isVisible = true;
 
         if (this.stats.hp <= 0) {
             this.dead = true;

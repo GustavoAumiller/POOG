@@ -2,9 +2,12 @@ import { Vector4 } from "@babylonjs/core/Maths/math.vector";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import { MultiMaterial } from "@babylonjs/core/Materials/multiMaterial";
+import type { Material } from "@babylonjs/core/Materials/material";
+import { SubMesh } from "@babylonjs/core/Meshes/subMesh";
 import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import type { Scene } from "@babylonjs/core/scene";
-import { createGroundTexture, createWallTexture, createObstacleTexture } from "./textures";
+import { createGroundTexture, createWallTexture, createObstacleTexture, createObstacleTopTexture } from "./textures";
 
 export const ARENA = {
     half: 2000,        // arena de 4000 x 4000 (o interior vai de -half a +half)
@@ -57,18 +60,42 @@ export const Arena = {
     },
 };
 
-function addBlock(scene: Scene, name: string, b: Block, mat: StandardMaterial): Mesh {
+/**
+ * Cria uma caixa. Se topMat for diferente de mat, a tampa usa esse outro material
+ * (via MultiMaterial com uma sub-malha para cada parte da caixa).
+ */
+function addBlock(
+    scene: Scene, name: string, b: Block,
+    mat: StandardMaterial, materials: Material[], topMat: Material = mat,
+): Mesh {
     const h = b.h ?? ARENA.wallHeight;
-    const u = (len: number) => len / ARENA.tile;
-    const side = (len: number) => new Vector4(0, 0, u(len), u(h));
-    const top = new Vector4(0, 0, u(b.w), u(b.d));
+    const hasSeparateTop = topMat !== mat;
+    // Densidade uniforme: uma repetição da textura vale "h" unidades nos dois eixos,
+    // então a textura não estica e as faixas ficam exatamente no topo e na base do bloco.
+    // Nas faces laterais v vai de 0 a 1 (uma altura completa), ou seja, faixas em cima e embaixo.
+    const side = (len: number) => new Vector4(0, 0, len / h, 1);
+    // Com tampa própria, ela ocupa a textura inteira; senão, repete a textura pela área.
+    const top = hasSeparateTop ? new Vector4(0, 0, 1, 1) : new Vector4(0, 0, b.w / h, b.d / h);
     // Ordem das faces da caixa do Babylon: trás, frente, direita, esquerda, topo, base.
     const mesh = MeshBuilder.CreateBox(name, {
         width: b.w, height: h, depth: b.d,
         faceUV: [side(b.w), side(b.w), side(b.d), side(b.d), top, top],
     }, scene);
     mesh.position.set(b.x, ARENA.floorY + h / 2, b.z);
-    mesh.material = mat;
+
+    if (hasSeparateTop) {
+        // Vértices da caixa: lados 0-15, topo 16-19, base 20-23 (4 vértices e 6 índices por face).
+        const multi = new MultiMaterial(`${name}-multi`, scene);
+        multi.subMaterials = [mat, topMat];
+        mesh.releaseSubMeshes();
+        new SubMesh(0, 0, 24, 0, 24, mesh);      // laterais (índices 0-23)
+        new SubMesh(1, 16, 4, 24, 6, mesh);      // topo (índices 24-29)
+        new SubMesh(0, 20, 4, 30, 6, mesh);      // base (índices 30-35)
+        mesh.material = multi;
+        materials.push(multi);
+    } else {
+        mesh.material = mat;
+    }
     mesh.checkCollisions = true;
     mesh.isPickable = false;
     mesh.receiveShadows = true;
@@ -91,6 +118,13 @@ export function createArena(scene: Scene): () => void {
     scene.collisionsEnabled = true;
     colliders.length = 0;
 
+    // Colisores de sobra do editor (ex.: "box Collider", 100x100x100 na origem, invisível).
+    // Eles bloqueiam o jogador no spawn e fazem ele deslizar sempre para o mesmo lado.
+    // Os limites reais da arena são as paredes e obstáculos criados abaixo.
+    for (const m of scene.meshes) {
+        if (m.metadata?.isCollisionMesh) m.checkCollisions = false;
+    }
+
     // Esconde o plano antigo. Não use setEnabled(false): o EnemySpawner pode estar
     // anexado a essa malha e os scripts parariam de rodar.
     const oldGround = scene.meshes.find((m) => /ground|floor|chao|ch[ãa]o/i.test(m.name));
@@ -98,7 +132,7 @@ export function createArena(scene: Scene): () => void {
 
     const size = ARENA.half * 2;
     const meshes: Mesh[] = [];
-    const materials: StandardMaterial[] = [];
+    const materials: Material[] = [];
 
     const floorMat = material(scene, "arena-floor-mat", createGroundTexture(scene, size / 800));
     const floor = MeshBuilder.CreateGround("arena-floor", { width: size, height: size }, scene);
@@ -122,8 +156,13 @@ export function createArena(scene: Scene): () => void {
         { x: -edge, z: 0, w: t, d: size },
         { x: edge,  z: 0, w: t, d: size },
     ];
-    outer.forEach((b, i) => meshes.push(addBlock(scene, `arena-wall-${i}`, b, wallMat)));
-    OBSTACLES.forEach((b, i) => meshes.push(addBlock(scene, `arena-obstacle-${i}`, b, obstacleMat)));
+    outer.forEach((b, i) => meshes.push(addBlock(scene, `arena-wall-${i}`, b, wallMat, materials)));
+    OBSTACLES.forEach((b, i) => {
+        // Cada obstáculo tem tampa própria, com a moldura de alerta na proporção do bloco.
+        const topMat = material(scene, `arena-obstacle-top-mat-${i}`, createObstacleTopTexture(scene, b.w, b.d));
+        materials.push(topMat);
+        meshes.push(addBlock(scene, `arena-obstacle-${i}`, b, obstacleMat, materials, topMat));
+    });
 
     // Sombras: mesmas luzes que já projetam sombra na cena.
     for (const light of scene.lights) {

@@ -6,13 +6,25 @@ import { ENEMIES } from "../entities/enemy";
 import { GameState } from "../gameState";
 import { getEnemyMaterial } from "../entities/textures";
 import { EnemyModel } from "../entities/enemyModel";
-import { Arena } from "../entities/arena";
+import { Arena, ARENA } from "../entities/arena";
+
+// Tempo de partida em que cada tipo passa a aparecer: slimes no início, goblins aos 2 min, orcs aos 5 min.
+const ENEMY_UNLOCK_MS: { [type in keyof typeof ENEMIES]: number } = {
+    slime: 0,
+    goblin: 2 * 60000,
+    orc: 5 * 60000,
+};
 export default class EnemySpawner implements IScript {
 
-    private spawnCooldown = 3000;
+    // Intervalo entre spawns: começa em 3s e encurta com o tempo de partida, até o mínimo.
+    private readonly baseSpawnInterval = 3000;
+    private readonly minSpawnInterval = 500;
+    private readonly spawnRampPerMinute = 2.0;
     private timeSinceLastSpawn = 0;
     private minSpawnRadius = 500;
     private maxSpawnRadius = 1000;
+    // Limite de inimigos vivos: evita queda de FPS com o passar do tempo.
+    private maxAliveEnemies = 200;
     public static enemies: Mesh[] = [];
     private gameTime = 0;
 
@@ -36,24 +48,34 @@ export default class EnemySpawner implements IScript {
         this.timeSinceLastSpawn += dt;
         this.gameTime += dt;
 
-        if (this.timeSinceLastSpawn >= this.spawnCooldown) {
+        if (this.timeSinceLastSpawn >= this.currentSpawnInterval()) {
             this.timeSinceLastSpawn = 0;
-            await this.spawnEnemy();
+            if (EnemySpawner.enemies.length < this.maxAliveEnemies) {
+                await this.spawnEnemy();
+            }
         }
     }
 
     private getEnemyMultiplier() {
+        // Escalonamento por minuto de partida. Vida e velocidade crescem devagar: o que
+        // acompanha o jogador é o dano ganho com os upgrados.
         const minutes = this.gameTime / 60000;
 
         return {
-            hp: 1 + minutes * 1,
-            xp: 1 + minutes * 2,
-            speed: 1 + minutes * 0.2
+            hp: Math.pow(2, minutes), // composto: +100% por minuto
+            xp: Math.pow(6, minutes), // composto: +500% por minuto (taxa de teste, 10x a anterior de 50%)
         };
     }
     
+    /** Intervalo atual entre spawns: diminui com o tempo, até o mínimo. */
+    private currentSpawnInterval(): number {
+        const minutes = this.gameTime / 60000;
+        return Math.max(this.minSpawnInterval, this.baseSpawnInterval / (1 + minutes * this.spawnRampPerMinute));
+    }
+
     private getRandomEnemyType(): keyof typeof ENEMIES {
-        const keys = Object.keys(ENEMIES) as (keyof typeof ENEMIES)[];
+        const keys = (Object.keys(ENEMY_UNLOCK_MS) as (keyof typeof ENEMIES)[])
+            .filter((type) => this.gameTime >= ENEMY_UNLOCK_MS[type]);
         const randomIndex = Math.floor(Math.random() * keys.length);
         return keys[randomIndex];
     }
@@ -75,7 +97,8 @@ export default class EnemySpawner implements IScript {
 
         const enemyMesh = MeshBuilder.CreateBox("Enemy", { size: scaledSize }, scene);
         EnemySpawner.enemies.push(enemyMesh);
-        enemyMesh.position.set(spot.x, this.mesh.position.y + radius, spot.z);
+        // Apoia o inimigo no chão da arena (o centro da caixa fica a "radius" acima do piso).
+        enemyMesh.position.set(spot.x, ARENA.floorY + radius, spot.z);
         enemyMesh.ellipsoid = new Vector3(radius, radius, radius);
         enemyMesh.metadata = enemyMesh.metadata ?? {};
 
@@ -98,7 +121,7 @@ export default class EnemySpawner implements IScript {
             hp: Math.round(stats.hp * mult.hp),
             maxHp: Math.round(stats.maxHp * mult.hp),
             xpDrop: Math.round(stats.xpDrop * mult.xp),
-            speed: stats.speed * mult.speed,
+            speed: stats.speed,
         };
 
         await applyScriptOnObject(enemyMesh, EnemyIA);

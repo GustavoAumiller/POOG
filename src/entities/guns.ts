@@ -5,7 +5,10 @@ export interface WeaponStats {
     label: string;
     diameter: number;
     color: Color3;
-    damageMultiplier: number;
+    // Dano por acerto no nível 0 de upgrade.
+    baseDamage: number;
+    // Crescimento por nível de upgrade de dano, em fração do dano base (0.5 = +50% por nível).
+    damageGrowth: number;
     fireRateMultiplier: number;
     projectileCount: number;
     spreadAngle: number;
@@ -15,21 +18,23 @@ export interface WeaponStats {
 export const WEAPONS: { [key: string]: WeaponStats } = {
     default: {
         id: "default",
-        label: "⚡ Arma Inicial",
+        label: "Arma Inicial",
         diameter: 50,
         color: new Color3(1, 1, 0),
-        damageMultiplier: 1,
-        fireRateMultiplier: 1,
+        baseDamage: 6,
+        damageGrowth: 0.4,     // arma básica: cresce mais que as demais
+        fireRateMultiplier: 0.5,
         projectileCount: 1,
         spreadAngle: 0,
         pierceCount: 0,
     },
     fast_gun: {
         id: "fast_gun",
-        label: "🔵 Metralhadora",
+        label: "Metralhadora",
         diameter: 25,
         color: new Color3(0, 0, 0),
-        damageMultiplier: 0.6,
+        baseDamage: 1,
+        damageGrowth: 0.25,
         fireRateMultiplier: 3,
         projectileCount: 1,
         spreadAngle: 0,
@@ -37,22 +42,24 @@ export const WEAPONS: { [key: string]: WeaponStats } = {
     },
     plasma_cannon: {
         id: "plasma_cannon",
-        label: "🟣 Canhão de Plasma",
+        label: "Canhão de Plasma",
         diameter: 100,
         color: new Color3(0.6, 0, 1),
-        damageMultiplier: 10,
-        fireRateMultiplier: 0.2,
+        baseDamage: 14,
+        damageGrowth: 0.3,
+        fireRateMultiplier: 0.25,
         projectileCount: 1,
         spreadAngle: 0,
         pierceCount: 1,
     },
     shotgun: {
         id: "shotgun",
-        label: "🔴 Shotgun",
+        label: "Shotgun",
         diameter: 40,
         color: new Color3(1, 0, 0),
-        damageMultiplier: 1.2,
-        fireRateMultiplier: 0.6,
+        baseDamage: 5,         // por projétil
+        damageGrowth: 0.33,
+        fireRateMultiplier: 0.4,
         projectileCount: 3,
         spreadAngle: 45,
         pierceCount: 0,

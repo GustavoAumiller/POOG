@@ -460,3 +460,78 @@ export function createObstacleTexture(scene: Scene): DynamicTexture {
         }
     }, 1, 1, 3);
 }
+
+/**
+ * Tampa de um bloco de obstáculo: metal com moldura de alerta amarela e preta na borda.
+ * A textura é gerada na proporção real da tampa (w x d), então as listras não esticam
+ * e a faixa tem sempre a mesma espessura em unidades de mundo (ALERT_BAND).
+ */
+const ALERT_BAND = 14;      // espessura da faixa de alerta, em unidades de mundo
+const STRIPE = 12;          // largura de cada listra diagonal, em unidades de mundo
+const PX_PER_UNIT = 1;      // 1 pixel = 1 unidade: a proporção da textura é exata
+const ELONGATED_RATIO = 2;  // caixa com lados em proporção >= 2:1 é "alongada" e não recebe faixa na tampa
+
+export function createObstacleTopTexture(scene: Scene, w: number, d: number): DynamicTexture {
+    const toPx = (units: number) => Math.min(1024, Math.max(64, Math.round(units * PX_PER_UNIT)));
+    const W = toPx(w);
+    const H = toPx(d);
+
+    const tex = new DynamicTexture(`tex-obstacle-top-${w}x${d}`, { width: W, height: H }, scene, true);
+    const ctx = tex.getContext() as CanvasRenderingContext2D;
+    const rand = mulberry32(7);
+
+    // Metal base, igual ao lado do bloco.
+    ctx.fillStyle = "#7d5230";
+    ctx.fillRect(0, 0, W, H);
+    for (let i = 0; i < W * H / 60; i++) {
+        ctx.fillStyle = rand() > 0.5 ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.12)";
+        ctx.fillRect(rand() * W, rand() * H, 1 + rand() * 2, 1 + rand() * 2);
+    }
+
+    // Caixas alongadas (proporção de ELONGATED_RATIO ou mais) ficam só com metal na tampa.
+    if (Math.max(w, d) / Math.min(w, d) >= ELONGATED_RATIO) {
+        tex.update();
+        tex.wrapU = Texture.CLAMP_ADDRESSMODE;
+        tex.wrapV = Texture.CLAMP_ADDRESSMODE;
+        tex.anisotropicFilteringLevel = 8;
+        return tex;
+    }
+
+    // Faixa de alerta: moldura de ALERT_BAND unidades ao redor da tampa.
+    const bandX = Math.min(W / 4, ALERT_BAND * (W / w));
+    const bandY = Math.min(H / 4, ALERT_BAND * (H / d));
+    const stripe = STRIPE * PX_PER_UNIT;  // largura de cada listra diagonal
+    const period = stripe * 2;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, W, H);
+    ctx.rect(bandX, bandY, W - bandX * 2, H - bandY * 2);
+    ctx.clip("evenodd");
+
+    ctx.fillStyle = "#14141a";
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.fillStyle = "#e8b923";
+    for (let x = -H; x < W + H; x += period) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x + stripe, 0);
+        ctx.lineTo(x + stripe + H, H);
+        ctx.lineTo(x + H, H);
+        ctx.closePath();
+        ctx.fill();
+    }
+    ctx.restore();
+
+    // Filete escuro na borda externa.
+    ctx.strokeStyle = "rgba(0,0,0,0.5)";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(2, 2, W - 4, H - 4);
+
+    tex.update();
+    tex.wrapU = Texture.CLAMP_ADDRESSMODE;
+    tex.wrapV = Texture.CLAMP_ADDRESSMODE;
+    tex.anisotropicFilteringLevel = 8;
+    return tex;
+}

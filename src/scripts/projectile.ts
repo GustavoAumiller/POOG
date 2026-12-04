@@ -12,11 +12,19 @@ import {
 import { getWeapon } from "../entities/guns";
 import { createBulletBase } from "../entities/bulletModel";
 import { Arena } from "../entities/arena";
+import { forkEfficiency, lifeDamageMultiplier, plasmaTrailDuration, plasmaTrailFraction } from "../entities/specials";
+import { dropTrailSegment, TRAIL_SIZE_RATIO, TRAIL_SPACING, updateTrail } from "./plasmaTrail";
 type ProjectileGrid = {
     cells: Map<string, AbstractMesh[]>;
     buckets: AbstractMesh[][];
     usedBuckets: number;
 };
+
+// Tempo extra de vida que cada salto do ricochete ganha (a bala pode ter que percorrer a arena).
+const BOUNCE_LIFE_SECONDS = 2;
+
+// Bifurcação: ângulo de cada bala bifurcada em relação à direção do tiro.
+const FORK_ANGLE_DEG = 25;
 
 export class Projectile {
     private speed = 300;
@@ -27,7 +35,27 @@ export class Projectile {
     private damage: number;
     private radius: number;
 
-    public pierceCount = 0;
+    // Penetração = vida: quantos inimigos o projétil ainda pode atingir antes de sumir.
+    public hitsLeft = 1;
+
+    // Ricochete (só a arma inicial): saltos restantes e dano de cada salto.
+    public bouncesLeft = 0;
+    public bounceDamage = 0;
+    // Inimigo que acabou de ser atingido: a bala não o acerta de novo logo após o salto.
+    private skipEnemyId = -1;
+
+    // Bifurcação (escopeta, especiais): camadas restantes, dano de cada bala bifurcada e malha-base.
+    public forkLayersLeft = 0;
+    public forkDamage = 0;
+    public sourceBase?: Mesh;
+
+    // Rastro (canhão de plasma, especiais): dano de cada tick, duração e distância desde o último segmento.
+    public trailTickDamage = 0;
+    public trailDuration = 0;
+    private trailDistance = 0;
+
+    // Balas bifurcadas nascem durante a atualização; entram na lista ao fim do quadro.
+    private static pendingForks: Projectile[] = [];
 
     private hitEnemies: Set<number> = new Set();
 
@@ -188,7 +216,8 @@ export class Projectile {
         grid: Map<string, AbstractMesh[]>,
         cellSize: number,
         searchRadius: number,
-        dt: number
+        dt: number,
+        allEnemies: AbstractMesh[]
     ): boolean {
         if (this.mesh.isDisposed()) return false;
 
@@ -205,6 +234,22 @@ export class Projectile {
         if (Arena.hitsWall(position.x, position.z)) {
             this.releaseMesh();
             return false;
+        }
+
+        // Rastro do canhão de plasma: um segmento a cada TRAIL_SPACING unidades percorridas.
+        if (this.trailTickDamage > 0) {
+            this.trailDistance += movement;
+            if (this.trailDistance >= TRAIL_SPACING) {
+                this.trailDistance = 0;
+                dropTrailSegment(
+                    this.mesh.getScene(),
+                    position.x,
+                    position.z,
+                    this.trailTickDamage,
+                    this.trailDuration,
+                    this.radius * TRAIL_SIZE_RATIO
+                );
+            }
         }
 
         const minX = Math.floor(
@@ -232,7 +277,7 @@ export class Projectile {
 
                 if (!cell) continue;
 
-                const collision = this.checkEnemyCollisions(cell);
+                const collision = this.checkEnemyCollisions(cell, allEnemies);
 
                 // O projétil foi consumido.
                 if (collision === 1) {
@@ -346,7 +391,8 @@ export class Projectile {
                     grid.cells,
                     cellSize,
                     searchRadius,
-                    dt
+                    dt,
+                    enemies
                 )
             ) {
                 projectiles[writeIndex++] = projectile;
@@ -354,6 +400,13 @@ export class Projectile {
         }
 
         projectiles.length = writeIndex;
+
+        // Balas bifurcadas nascidas neste quadro entram na lista.
+        for (const fork of Projectile.pendingForks) projectiles.push(fork);
+        Projectile.pendingForks.length = 0;
+
+        // Segmentos de rastro (canhão de plasma): dano periódico nos inimigos em cima deles.
+        updateTrail(scene.getEngine().getDeltaTime() / 1000, enemies);
 
         return projectiles;
     }
@@ -375,13 +428,10 @@ export class Projectile {
         const playerStats =
             playerMesh?.metadata?.playerComponent?.statsP;
 
-        const playerDmg = playerStats?.dmg ?? 1;
-
         const weapon = getWeapon(weaponId);
 
         let count = weapon.projectileCount;
         let pierce = weapon.pierceCount;
-        let dmgMultiplier = weapon.damageMultiplier;
         let spread = weapon.spreadAngle;
         let diameter = weapon.diameter;
 
@@ -391,18 +441,18 @@ export class Projectile {
             spread += playerStats?.shotgunBonusSpread ?? 0;
         }
 
+        // Bônus da metralhadora (especiais): mais projéteis e dispersão.
+        if (weaponId === "fast_gun") {
+            count += playerStats?.fastGunBonusProjectiles ?? 0;
+            spread += playerStats?.fastGunBonusSpread ?? 0;
+        }
+
         // Bônus do canhão de plasma.
         if (weaponId === "plasma_cannon") {
             pierce += playerStats?.plasmaBonusPierce ?? 0;
             diameter += playerStats?.plasmaBonusSize ?? 0;
         }
 
-        // Bônus da arma padrão.
-        if (weaponId === "default") {
-            dmgMultiplier +=
-                (playerStats?.defaultBonusDmg ?? 0) /
-                (playerDmg || 1);
-        }
 
         const meshKey = `${weaponId}_${diameter}`;
 
@@ -445,10 +495,16 @@ export class Projectile {
             bases.set(meshKey, base);
         }
 
-        const finalDamage = Math.max(
-            1,
-            Math.floor(playerDmg * dmgMultiplier)
-        );
+        // Dano = base da arma * multiplicador de upgrades da arma * multiplicador global do jogador.
+        // Sem arredondamento: as armas têm danos pequenos e o floor distorcia o balanceamento.
+        const damageMultiplier = playerStats?.damageMultipliers?.[weaponId] ?? 1;
+        // Multiplicador da vida (especiais): afeta o dano total, então vale para os upgrades já pegos.
+        const lifeMultiplier = lifeDamageMultiplier(playerStats?.lifeUpgrades ?? 0);
+        const finalDamage =
+            weapon.baseDamage *
+            damageMultiplier *
+            lifeMultiplier *
+            (playerStats?.dmg ?? 1);
 
         const projectiles: Projectile[] = [];
 
@@ -488,7 +544,33 @@ export class Projectile {
                 meshKey
             );
 
-            projectile.pierceCount = pierce;
+            // Sem perfuração o projétil atinge 1 inimigo e some.
+            projectile.hitsLeft = Math.max(1, pierce);
+
+            // Bifurcação da escopeta (especiais): a bala se divide ao atingir inimigos, em camadas.
+            if (weaponId === "shotgun" && playerStats?.shotgunForkUpgrades) {
+                projectile.forkLayersLeft = playerStats.shotgunForkUpgrades;
+                projectile.forkDamage = finalDamage * forkEfficiency(playerStats.shotgunForkUpgrades);
+                projectile.sourceBase = base;
+            }
+
+            // Rastro do canhão de plasma (especiais): deixa segmentos de dano pelo caminho.
+            if (weaponId === "plasma_cannon" && playerStats?.plasmaTrailUpgrades) {
+                projectile.trailTickDamage = finalDamage * plasmaTrailFraction(playerStats.plasmaTrailUpgrades);
+                projectile.trailDuration = plasmaTrailDuration(playerStats.plasmaTrailUpgrades);
+            }
+
+            // Ricochete (só a arma inicial): cada salto causa a eficiência do ricochete sobre o dano inicial.
+            if (weaponId === "default" && playerStats?.ricochetCount) {
+                projectile.bouncesLeft = playerStats.ricochetCount;
+                projectile.bounceDamage = finalDamage * playerStats.ricochetEfficiency;
+            }
+
+            // Projéteis perfurantes não expiram por tempo: somem só ao bater em parede
+            // (a arena inteira é fechada, então sempre chegam a uma) ou ao esgotar a penetração.
+            if (pierce > 0) {
+                projectile.lifeTime = Infinity;
+            }
 
             projectiles.push(projectile);
         }
@@ -514,13 +596,87 @@ export class Projectile {
     // COLISÃO COM INIMIGOS
     // =========================================================
 
-    private checkEnemyCollisions(
+    /** Inimigo mais próximo de `from`, excluindo `except`. */
+    private static nearestEnemyExcept(
+        from: Vector3,
+        except: AbstractMesh,
         enemies: AbstractMesh[]
+    ): AbstractMesh | null {
+        let best: AbstractMesh | null = null;
+        let bestDistanceSquared = Infinity;
+
+        for (const enemy of enemies) {
+            if (enemy === except || enemy.isDisposed()) continue;
+
+            const dx = enemy.position.x - from.x;
+            const dz = enemy.position.z - from.z;
+            const distanceSquared = dx * dx + dz * dz;
+
+            if (distanceSquared < bestDistanceSquared) {
+                bestDistanceSquared = distanceSquared;
+                best = enemy;
+            }
+        }
+
+        return best;
+    }
+
+    /** Divide a bala em duas, que seguem para além do inimigo (cada uma com uma camada a menos). */
+    private spawnForks(enemy: AbstractMesh): void {
+        if (!this.sourceBase) return;
+
+        const scene = this.mesh.getScene();
+        // Seguem para além do inimigo, na direção do tiro (não de volta ao atirador).
+        const forwardX = this.direction.x;
+        const forwardZ = this.direction.z;
+
+        for (const sign of [-1, 1]) {
+            const radians = (sign * FORK_ANGLE_DEG * Math.PI) / 180;
+            const cos = Math.cos(radians);
+            const sin = Math.sin(radians);
+
+            const dir = new Vector3(
+                forwardX * cos - forwardZ * sin,
+                this.direction.y,
+                forwardX * sin + forwardZ * cos
+            );
+
+            const mesh = Projectile.acquireMesh(scene, this.sourceBase, this.poolKey, this.mesh.position);
+            mesh.lookAt(mesh.position.add(dir));
+
+            const fork = new Projectile(mesh, dir, this.forkDamage, this.radius, this.poolKey);
+            fork.sourceBase = this.sourceBase;
+            fork.forkDamage = this.forkDamage;
+            fork.forkLayersLeft = this.forkLayersLeft - 1;
+            fork.hitsLeft = 1;
+            // Nasce em cima do inimigo atingido: não pode acertá-lo de novo logo de cara.
+            fork.skipEnemyId = enemy.uniqueId;
+
+            Projectile.pendingForks.push(fork);
+        }
+    }
+
+    /** Muda a direção (horizontal) da bala para apontar para o alvo. */
+    private aimAt(target: AbstractMesh): void {
+        const dx = target.position.x - this.mesh.position.x;
+        const dz = target.position.z - this.mesh.position.z;
+        const length = Math.hypot(dx, dz) || 1;
+
+        this.direction.set(dx / length, 0, dz / length);
+        this.mesh.lookAt(this.mesh.position.add(this.direction));
+    }
+
+    private checkEnemyCollisions(
+        enemies: AbstractMesh[],
+        allEnemies: AbstractMesh[]
     ): -1 | 0 | 1 {
         for (const enemy of enemies) {
             if (enemy.isDisposed()) continue;
 
             if (this.hitEnemies.has(enemy.uniqueId)) continue;
+
+            // Depois de um salto, a bala não acerta de novo o inimigo que acabou de atingir.
+            if (enemy.uniqueId === this.skipEnemyId) continue;
 
             const dx = this.mesh.position.x - enemy.position.x;
             const dz = this.mesh.position.z - enemy.position.z;
@@ -537,6 +693,7 @@ export class Projectile {
             if (distanceSquared > radius * radius) continue;
 
             this.hitEnemies.add(enemy.uniqueId);
+            this.skipEnemyId = -1;
 
             const enemyComponent =
                 enemy.metadata?.enemyIAComponent;
@@ -548,9 +705,32 @@ export class Projectile {
                 enemyComponent.takedmg(this.damage, true);
             }
 
-            // Perfuração: mantém o projétil ativo.
-            if (this.pierceCount > 0) {
-                this.pierceCount--;
+            // Bifurcação (especiais): a bala se divide em duas e o projétil original some.
+            if (this.forkLayersLeft > 0) {
+                this.spawnForks(enemy);
+                this.releaseMesh();
+                return 1;
+            }
+
+            // Ricochete: em vez de sumir, a bala muda de direção para o inimigo mais próximo
+            // (diferente deste). Paredes continuam encerrando o projétil.
+            if (this.bouncesLeft > 0) {
+                const next = Projectile.nearestEnemyExcept(this.mesh.position, enemy, allEnemies);
+
+                if (next) {
+                    this.bouncesLeft--;
+                    this.damage = this.bounceDamage;
+                    this.skipEnemyId = enemy.uniqueId;
+                    this.hitEnemies.clear();
+                    this.lifeTime = this.elapsed + BOUNCE_LIFE_SECONDS;
+                    this.aimAt(next);
+                    return -1;
+                }
+            }
+
+            // Cada inimigo atingido consome 1 de penetração; sem penetração restante, o projétil some.
+            this.hitsLeft--;
+            if (this.hitsLeft > 0) {
                 return -1;
             }
 
@@ -585,7 +765,7 @@ export class Projectile {
             return false;
         }
 
-        if (this.checkEnemyCollisions(enemies) === 1) {
+        if (this.checkEnemyCollisions(enemies, enemies) === 1) {
             return false;
         }
 
