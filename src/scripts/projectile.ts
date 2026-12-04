@@ -11,7 +11,7 @@ import {
 
 import { getWeapon } from "../entities/guns";
 import { createBulletBase } from "../entities/bulletModel";
-
+import { Arena } from "../entities/arena";
 type ProjectileGrid = {
     cells: Map<string, AbstractMesh[]>;
     buckets: AbstractMesh[][];
@@ -200,6 +200,12 @@ export class Projectile {
         this.mesh.position.z += this.direction.z * movement;
 
         const position = this.mesh.position;
+
+        // Projétil bateu em parede ou obstáculo da arena.
+        if (Arena.hitsWall(position.x, position.z)) {
+            this.releaseMesh();
+            return false;
+        }
 
         const minX = Math.floor(
             (position.x - searchRadius) / cellSize
@@ -572,6 +578,12 @@ export class Projectile {
         this.mesh.position.x += this.direction.x * movement;
         this.mesh.position.y += this.direction.y * movement;
         this.mesh.position.z += this.direction.z * movement;
+
+        // Projétil bateu em parede ou obstáculo da arena
+        if (Arena.hitsWall(this.mesh.position.x, this.mesh.position.z)) {
+            this.releaseMesh();
+            return false;
+        }
 
         if (this.checkEnemyCollisions(enemies) === 1) {
             return false;

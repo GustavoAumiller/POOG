@@ -1,14 +1,13 @@
-import { Mesh, MeshBuilder} from "@babylonjs/core/Meshes";
-import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
-import { Texture } from "@babylonjs/core/Materials/Textures/texture";
+import { Mesh, MeshBuilder } from "@babylonjs/core/Meshes";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { IScript, applyScriptOnObject } from "babylonjs-editor-tools";
 import EnemyIA from "./EnemyIA";
 import { ENEMIES } from "../entities/enemy";
 import { GameState } from "../gameState";
-import {AdvancedDynamicTexture, Rectangle} from "@babylonjs/gui";
 import { getEnemyMaterial } from "../entities/textures";
+import { Arena } from "../entities/arena";
 import { EnemyModel } from "../entities/enemyModel";
+
 export default class EnemySpawner implements IScript {
 
     private spawnCooldown = 3000;
@@ -21,7 +20,14 @@ export default class EnemySpawner implements IScript {
 
     public constructor(public mesh: Mesh) {}
 
-    public onStart(): void {}
+    // A lista é estática: limpa ao iniciar e ao parar para não sobrar inimigo de uma cena antiga.
+    public onStart(): void {
+        EnemySpawner.enemies.length = 0;
+    }
+
+    public onStop(): void {
+        EnemySpawner.enemies.length = 0;
+    }
 
     public async onUpdate(): Promise<void> {
         if (GameState.isPaused || GameState.isGameOver) return;
@@ -54,28 +60,28 @@ export default class EnemySpawner implements IScript {
     }
 
     private async spawnEnemy(): Promise<void> {
-
-        const angle = Math.random() * Math.PI * 2;
-        const radius = this.minSpawnRadius + Math.random() * (this.maxSpawnRadius - this.minSpawnRadius);
-
-        const offsetX = Math.cos(angle) * radius;
-        const offsetZ = Math.sin(angle) * radius;
+        const scene = this.mesh.getScene();
 
         const enemyType = this.getRandomEnemyType();
         const stats = ENEMIES[enemyType];
-        const mult = this.getEnemyMultiplier();
-
+        const mult = this.getEnemyMultiplier(); 
         const scaledSize = stats.size;
+        const radius = scaledSize / 2;
 
-        const enemyMesh = MeshBuilder.CreateBox("Enemy", { size: scaledSize }, this.mesh.getScene());
+        // Nasce ao redor do jogador (não do dono do script) e só em ponto livre da arena.
+        const player = scene.getMeshByName("Player");
+        const center = player?.position ?? this.mesh.position;
+        const spot = Arena.randomSpawn(center.x, center.z, this.minSpawnRadius, this.maxSpawnRadius, radius);
+        if (!spot) return; // sem lugar livre agora; tenta no próximo ciclo
+
+        const enemyMesh = MeshBuilder.CreateBox("Enemy", { size: scaledSize }, scene);
         EnemySpawner.enemies.push(enemyMesh);
-        const groundY = this.mesh.position.y;
-        const spawnPosition = this.mesh.position.add(new Vector3(offsetX, 0, offsetZ));
-        spawnPosition.y = groundY + (scaledSize / 2);
-        enemyMesh.position = spawnPosition;
+        enemyMesh.position.set(spot.x, this.mesh.position.y + radius, spot.z);
+        enemyMesh.ellipsoid = new Vector3(radius, radius, radius);
+
         enemyMesh.metadata = enemyMesh.metadata ?? {};
 
-        // Modelo visual (mesmo esquema do robô): o cubo fica invisível e continua cuidando das colisões.
+        // O cubo continua responsável por colisões e o modelo adiciona a aparência visual.
         let model: EnemyModel | null = null;
         try {
             model = new EnemyModel(enemyMesh, enemyType);
@@ -84,20 +90,17 @@ export default class EnemySpawner implements IScript {
         }
         enemyMesh.metadata.enemyModel = model;
 
-        // Sem modelo, volta ao cubo com textura.
         if (!model) {
-            enemyMesh.material = getEnemyMaterial(this.mesh.getScene(), enemyType);
+            enemyMesh.material = getEnemyMaterial(scene, enemyType);
         }
 
-        enemyMesh.metadata = enemyMesh.metadata ?? {};
-        const scaledStats = {
+        enemyMesh.metadata.initialStats = {
             ...stats,
             hp: Math.round(stats.hp * mult.hp),
             maxHp: Math.round(stats.maxHp * mult.hp),
             xpDrop: Math.round(stats.xpDrop * mult.xp),
+            speed: stats.speed * mult.speed,
         };
-
-        enemyMesh.metadata.initialStats = scaledStats;
 
         await applyScriptOnObject(enemyMesh, EnemyIA);
     }
