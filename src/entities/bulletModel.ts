@@ -10,6 +10,18 @@ import { FORWARD, getModelMaterial, ModelMaterialOptions, ModelParts } from "./m
  * aqui ele é escalado para o diâmetro da arma e unido numa única malha, que o
  * Projectile usa como base para criar instâncias (leve, como as esferas de antes).
  */
+
+/**
+ * Tamanho visual de cada tiro em relação ao diâmetro da arma (guns.ts).
+ * Só muda o desenho: a área de acerto continua sendo o diâmetro da arma.
+ * Larguras resultantes: pistola ~18, sniper ~28 (a maior), metralhadora ~15, shotgun ~17.
+ */
+export const BULLET_VISUAL_SCALE: { [weaponId: string]: number } = {
+    default: 0.36,
+    plasma_cannon: 0.28,
+    fast_gun: 0.6,
+    shotgun: 0.42,
+};
 type BulletBuilder = (k: ModelParts, root: TransformNode, mat: MatFn) => { outline?: { color: string; width: number } };
 type MatFn = (name: string, hex: string, options?: ModelMaterialOptions) => ReturnType<typeof getModelMaterial>;
 
@@ -49,12 +61,9 @@ const sniper: BulletBuilder = (k, root, mat) => {
 const machinegun: BulletBuilder = (k, root, mat) => {
     const body = mat("body", "#000000", { roughness: 0.25, metallic: 0.2 });
     const white = mat("white", "#FFFFFF", { emissive: true });
-    const SIZE = 0.6; // tamanho em relação ao diâmetro do tiro (1 = ocupa tudo)
-    const holder = k.pivot("holder", root);
-    holder.scaling.setAll(SIZE);
-    k.sphere("body", holder, 100, [0, 0, 0], body, [1, 1, 1.5], 16);
-    k.sphere("shine", holder, 16, [-22, 26, 20], white, [0.6, 1, 2.4], 8);
-    return { outline: { color: "#FFFFFF", width: 1.2 * SIZE } };
+    k.sphere("body", root, 100, [0, 0, 0], body, [1, 1, 1.5], 16);
+    k.sphere("shine", root, 16, [-22, 26, 20], white, [0.6, 1, 2.4], 8);
+    return { outline: { color: "#FFFFFF", width: 1.2 } };
 };
 
 // Shotgun: cartucho cartunesco vermelho
@@ -62,9 +71,7 @@ const shotgun: BulletBuilder = (k, root, mat) => {
     const red = mat("red", "#FF0000", { glow: 0.35, roughness: 0.45 });
     const redDark = mat("red-dark", "#9E0000", { glow: 0.2, roughness: 0.6 });
     const brass = mat("brass", "#FFC23A", { metallic: 0.6, roughness: 0.3, glow: 0.15 });
-    const SIZE = 0.75; // tamanho em relação ao diâmetro do tiro
-    const shell = k.pivot("shell", root);
-    shell.scaling.setAll(SIZE);
+    const shell = root;
     k.cylinder("tube", shell, 100, 100, [0, 0, 10], red, FORWARD, { tessellation: 14 });
     k.cylinder("crimp", shell, 12, 100, [0, 0, 66], red, FORWARD, { top: 62, tessellation: 14 });
     k.cylinder("crimp-center", shell, 4, 40, [0, 0, 73], redDark, FORWARD, { tessellation: 14 });
@@ -76,7 +83,7 @@ const shotgun: BulletBuilder = (k, root, mat) => {
     k.cylinder("primer", shell, 3, 30, [0, 0, -77], redDark, FORWARD, { tessellation: 12 });
     // faixa mais larga: ajustada no Babylon Editor
     k.cylinder("band", shell, 14, 102, [0, 0, 8], redDark, FORWARD, { tessellation: 14 }).scaling.x = 1.05;
-    return { outline: { color: "#000000", width: 1.6 * SIZE } };
+    return { outline: { color: "#000000", width: 1.6 } };
 };
 
 const BULLETS: { [weaponId: string]: BulletBuilder } = {
@@ -94,7 +101,7 @@ export function createBulletBase(scene: Scene, weaponId: string, diameter: numbe
     const prefix = `bullet-${weaponId}`;
     const k = new ModelParts(scene, prefix);
     const root = new TransformNode(`${prefix}-root`, scene);
-    const scale = diameter / 100;
+    const scale = (diameter / 100) * (BULLET_VISUAL_SCALE[weaponId] ?? 1);
     root.scaling.setAll(scale);
 
     const mat: MatFn = (name, hex, options) => getModelMaterial(scene, `${prefix}-${name}`, hex, options);

@@ -135,6 +135,41 @@ export class ModelParts {
         for (const parent of [...extraParents, ...this.pivots]) this.mergePartsByMaterial(parent);
     }
 
+    /**
+     * Une todas as peças de cada pivô numa malha só, com várias cores (submateriais).
+     * Usado nos moldes dos inimigos: menos malhas por inimigo = menos trabalho por frame.
+     */
+    public mergeEachPivotIntoOneMesh(extraParents: TransformNode[] = []): void {
+        for (const parent of [...extraParents, ...this.pivots]) {
+            const meshes = this.parts.filter(part => part.parent === parent);
+            if (meshes.length < 2) continue;
+
+            parent.computeWorldMatrix(true);
+            for (const mesh of meshes) {
+                mesh.computeWorldMatrix(true);
+                mesh.setParent(null);
+            }
+
+            const merged = Mesh.MergeMeshes(meshes, true, true, undefined, false, true);
+            if (!merged) {
+                for (const mesh of meshes) {
+                    if (!mesh.isDisposed()) mesh.setParent(parent);
+                }
+                continue;
+            }
+
+            merged.name = `${this.prefix}-merged-${parent.name}`;
+            merged.setParent(parent);
+            merged.isPickable = false;
+            merged.checkCollisions = false;
+            merged.receiveShadows = true;
+
+            const removed = new Set(meshes);
+            const remaining = this.parts.filter(part => !removed.has(part));
+            this.parts.splice(0, this.parts.length, ...remaining, merged);
+        }
+    }
+
     public mergePartsByMaterial(parent: TransformNode): void {
         const groups = new Map<PBRMaterial, Mesh[]>();
 

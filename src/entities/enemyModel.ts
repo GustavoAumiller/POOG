@@ -284,7 +284,7 @@ export class EnemyModel {
         const eye = this.mat("eye", "#FFD23F", { emissive: true });
         const tooth = this.mat("tooth", "#F2EEDC", { roughness: 0.5 });
 
-        // pés pontudos: comprimento ajustado no Babylon Editor
+        
         const leg = (name: string, x: number, toeWidth: number) => {
             const p = k.pivot(`${name}-leg`, this.root, x, -20, 0);
             k.box(`${name}-thigh`, p, [10, 12, 10], [0, -6, 0], m.dark);
