@@ -26,7 +26,8 @@ export class Projectile {
     private damage: number;
     private radius: number;
 
-    public pierceCount = 0;
+    // Penetração = vida: quantos inimigos o projétil ainda pode atingir antes de sumir.
+    public hitsLeft = 1;
 
     private hitEnemies: Set<number> = new Set();
 
@@ -476,21 +477,13 @@ export class Projectile {
                 meshKey
             );
 
-            projectile.pierceCount = pierce;
+            // Sem perfuração o projétil atinge 1 inimigo e some.
+            projectile.hitsLeft = Math.max(1, pierce);
 
-            // Projéteis que atravessam inimigos precisam viver o bastante para chegar à parede
-            // (o tempo de vida padrão só cobre ~600 unidades). Mínimo = tempo até a parede + margem.
+            // Projéteis perfurantes não expiram por tempo: somem só ao bater em parede
+            // (a arena inteira é fechada, então sempre chegam a uma) ou ao esgotar a penetração.
             if (pierce > 0) {
-                const toWall = Arena.distanceToWall(
-                    posicaoInicial.x,
-                    posicaoInicial.z,
-                    spreadDir.x,
-                    spreadDir.z
-                );
-                projectile.lifeTime = Math.max(
-                    projectile.lifeTime,
-                    toWall / projectile.speed + 0.1
-                );
+                projectile.lifeTime = Infinity;
             }
 
             projectiles.push(projectile);
@@ -551,9 +544,9 @@ export class Projectile {
                 enemyComponent.takedmg(this.damage, true);
             }
 
-            // Perfuração: mantém o projétil ativo.
-            if (this.pierceCount > 0) {
-                this.pierceCount--;
+            // Cada inimigo atingido consome 1 de penetração; sem penetração restante, o projétil some.
+            this.hitsLeft--;
+            if (this.hitsLeft > 0) {
                 return -1;
             }
 

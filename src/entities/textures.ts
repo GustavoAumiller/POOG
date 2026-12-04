@@ -466,11 +466,12 @@ export function createObstacleTexture(scene: Scene): DynamicTexture {
  * A textura é gerada na proporção real da tampa (w x d), então as listras não esticam
  * e a faixa tem sempre a mesma espessura em unidades de mundo (ALERT_BAND).
  */
-const ALERT_BAND = 40;      // espessura da faixa de alerta, em unidades de mundo
-const PX_PER_UNIT = 0.5;    // 1 pixel = 2 unidades
+const ALERT_BAND = 14;      // espessura da faixa de alerta, em unidades de mundo
+const STRIPE = 12;          // largura de cada listra diagonal, em unidades de mundo
+const PX_PER_UNIT = 1;      // 1 pixel = 1 unidade: a proporção da textura é exata
 
 export function createObstacleTopTexture(scene: Scene, w: number, d: number): DynamicTexture {
-    const toPx = (units: number) => Math.min(512, Math.max(64, Math.round(units * PX_PER_UNIT)));
+    const toPx = (units: number) => Math.min(1024, Math.max(64, Math.round(units * PX_PER_UNIT)));
     const W = toPx(w);
     const H = toPx(d);
 
@@ -487,9 +488,9 @@ export function createObstacleTopTexture(scene: Scene, w: number, d: number): Dy
     }
 
     // Faixa de alerta: moldura de ALERT_BAND unidades ao redor da tampa.
-    const bandX = Math.min(W / 2, ALERT_BAND * (W / w));
-    const bandY = Math.min(H / 2, ALERT_BAND * (H / d));
-    const stripe = (bandX + bandY) / 2;   // largura de cada listra diagonal
+    const bandX = Math.min(W / 4, ALERT_BAND * (W / w));
+    const bandY = Math.min(H / 4, ALERT_BAND * (H / d));
+    const stripe = STRIPE * PX_PER_UNIT;  // largura de cada listra diagonal
     const period = stripe * 2;
 
     ctx.save();

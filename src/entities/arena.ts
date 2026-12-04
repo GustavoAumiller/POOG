@@ -47,19 +47,6 @@ export const Arena = {
         return !Arena.hitsWall(x, z, radius);
     },
 
-    /**
-     * Distância de (x, z) até a parede interna da arena, seguindo a direção (dx, dz).
-     * Usada para dimensionar o alcance de projéteis que atravessam inimigos.
-     */
-    distanceToWall(x: number, z: number, dx: number, dz: number): number {
-        let t = Infinity;
-        if (dx > 0) t = Math.min(t, (ARENA.half - x) / dx);
-        if (dx < 0) t = Math.min(t, (-ARENA.half - x) / dx);
-        if (dz > 0) t = Math.min(t, (ARENA.half - z) / dz);
-        if (dz < 0) t = Math.min(t, (-ARENA.half - z) / dz);
-        return Number.isFinite(t) ? Math.max(0, t) : 0;
-    },
-
     /** Sorteia um ponto livre entre minDist e maxDist de (cx, cz). */
     randomSpawn(cx: number, cz: number, minDist: number, maxDist: number, radius: number) {
         for (let i = 0; i < 30; i++) {
