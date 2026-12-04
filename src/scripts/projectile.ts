@@ -478,6 +478,21 @@ export class Projectile {
 
             projectile.pierceCount = pierce;
 
+            // Projéteis que atravessam inimigos precisam viver o bastante para chegar à parede
+            // (o tempo de vida padrão só cobre ~600 unidades). Mínimo = tempo até a parede + margem.
+            if (pierce > 0) {
+                const toWall = Arena.distanceToWall(
+                    posicaoInicial.x,
+                    posicaoInicial.z,
+                    spreadDir.x,
+                    spreadDir.z
+                );
+                projectile.lifeTime = Math.max(
+                    projectile.lifeTime,
+                    toWall / projectile.speed + 0.1
+                );
+            }
+
             projectiles.push(projectile);
         }
 
