@@ -59,9 +59,11 @@ export const Arena = {
 
 function addBlock(scene: Scene, name: string, b: Block, mat: StandardMaterial): Mesh {
     const h = b.h ?? ARENA.wallHeight;
-    const u = (len: number) => len / ARENA.tile;
-    const side = (len: number) => new Vector4(0, 0, u(len), u(h));
-    const top = new Vector4(0, 0, u(b.w), u(b.d));
+    // Densidade uniforme: uma repetição da textura vale "h" unidades nos dois eixos,
+    // então a textura não estica e as faixas ficam exatamente no topo e na base do bloco.
+    // Nas faces laterais v vai de 0 a 1 (uma altura completa), ou seja, faixas em cima e embaixo.
+    const side = (len: number) => new Vector4(0, 0, len / h, 1);
+    const top = new Vector4(0, 0, b.w / h, b.d / h);
     // Ordem das faces da caixa do Babylon: trás, frente, direita, esquerda, topo, base.
     const mesh = MeshBuilder.CreateBox(name, {
         width: b.w, height: h, depth: b.d,

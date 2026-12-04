@@ -10,6 +10,7 @@ import EnemySpawner from "./EnemySpawner";
 import {AdvancedDynamicTexture, Rectangle, TextBlock }  from "@babylonjs/gui";
 import { CameraManager } from "./cameraManager";
 import type Camera from "./camera";
+import { ARENA } from "../entities/arena";
 
 const inputMap: { [key: string]: boolean } = {};
 
@@ -268,7 +269,18 @@ export default class SceneComponent implements IScript {
             this.mesh.rotation = this.mesh.rotationQuaternion.toEulerAngles();
             this.mesh.rotationQuaternion = null;
         }
-        this.mesh.ellipsoid = this.mesh.getBoundingInfo().boundingBox.extendSizeWorld.clone();
+        // Colisor do jogador: elipsoide do tamanho da caixa, centrado no centro da caixa.
+        this.mesh.computeWorldMatrix(true);
+        const bounds = this.mesh.getBoundingInfo().boundingBox;
+        const halfHeight = bounds.extendSizeWorld.y;
+        const centerOffsetY = bounds.centerWorld.y - this.mesh.position.y;
+        this.mesh.ellipsoid = bounds.extendSizeWorld.clone();
+        this.mesh.ellipsoidOffset = new Vector3(0, centerOffsetY, 0);
+
+        // Apoia o jogador no chão da arena (a cena do editor o deixava flutuando).
+        this.mesh.position.y = ARENA.floorY + halfHeight - centerOffsetY;
+        this.mesh.computeWorldMatrix(true);
+
         this.playerModel = new PlayerModel(this.mesh);
 
         this.onKeyDown = (e: KeyboardEvent) => {

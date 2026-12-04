@@ -8,13 +8,15 @@ import { ENEMIES } from "../entities/enemy";
 import { GameState } from "../gameState";
 import {AdvancedDynamicTexture, Rectangle} from "@babylonjs/gui";
 import { getEnemyMaterial } from "../entities/textures";
-import { Arena } from "../entities/arena";
+import { Arena, ARENA } from "../entities/arena";
 export default class EnemySpawner implements IScript {
 
     private spawnCooldown = 3000;
     private timeSinceLastSpawn = 0;
     private minSpawnRadius = 500;
     private maxSpawnRadius = 1000;
+    // Limite de inimigos vivos: evita queda de FPS com o passar do tempo.
+    private maxAliveEnemies = 60;
     public static enemies: Mesh[] = [];
     private gameTime = 0;
 
@@ -40,7 +42,9 @@ export default class EnemySpawner implements IScript {
 
         if (this.timeSinceLastSpawn >= this.spawnCooldown) {
             this.timeSinceLastSpawn = 0;
-            await this.spawnEnemy();
+            if (EnemySpawner.enemies.length < this.maxAliveEnemies) {
+                await this.spawnEnemy();
+            }
         }
     }
 
@@ -77,7 +81,8 @@ export default class EnemySpawner implements IScript {
 
         const enemyMesh = MeshBuilder.CreateBox("Enemy", { size: scaledSize }, scene);
         EnemySpawner.enemies.push(enemyMesh);
-        enemyMesh.position.set(spot.x, this.mesh.position.y + radius, spot.z);
+        // Apoia o inimigo no chão da arena (o centro da caixa fica a "radius" acima do piso).
+        enemyMesh.position.set(spot.x, ARENA.floorY + radius, spot.z);
         enemyMesh.ellipsoid = new Vector3(radius, radius, radius);
         enemyMesh.material = getEnemyMaterial(scene, enemyType);
 
