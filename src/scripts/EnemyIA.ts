@@ -8,6 +8,7 @@ import {AdvancedDynamicTexture, Rectangle} from "@babylonjs/gui";
 import type { Scene } from "@babylonjs/core/scene";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { EnemyModel } from "../entities/enemyModel";
+import { BOSS, getBossEncounters } from "../entities/boss";
 import type { BossHealth } from "../entities/boss";
 
 const playerCache = new WeakMap<Scene, AbstractMesh>();
@@ -161,7 +162,8 @@ export default class EnemyIA implements IScript {
             if (this.boss && typeof playerComponent?.receiveBossReward === "function") {
                 playerComponent.receiveBossReward(this.boss.level);
             } else if (!this.boss && playerComponent && typeof playerComponent.addXp === "function") {
-                playerComponent?.addXp(this.stats.xpDrop);
+                const multiplier = getBossEncounters(this.mesh.getScene()).active ? BOSS.mobXpMultiplier : 1;
+                playerComponent.addXp(Math.floor(this.stats.xpDrop * multiplier));
             }
         }
     }

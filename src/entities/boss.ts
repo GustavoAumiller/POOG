@@ -16,6 +16,8 @@ export const BOSS = {
     minSpawnDistance: 700,
     rewardChoices: 3,
     rewardHealFraction: 0.3,
+    // Mobs comuns valem 25% do XP normal durante a presença do boss.
+    mobXpMultiplier: 0.25,
 };
 
 export interface BossHealth {

@@ -2,7 +2,7 @@ import { Mesh, MeshBuilder } from "@babylonjs/core/Meshes";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { IScript, applyScriptOnObject } from "babylonjs-editor-tools";
 import EnemyIA from "./EnemyIA";
-import { ENEMIES, EnemyStats } from "../entities/enemy";
+import { ENEMIES, ENEMY_COLLISION_GROUPS, EnemyStats } from "../entities/enemy";
 import { GameState } from "../gameState";
 import { getEnemyMaterial } from "../entities/textures";
 import { EnemyModel } from "../entities/enemyModel";
@@ -102,7 +102,7 @@ export default class EnemySpawner implements IScript {
         const player = scene.getMeshByName("Player");
         const center = player?.position ?? this.mesh.position;
         const spot = Arena.randomSpawn(center.x, center.z, this.minSpawnRadius, this.maxSpawnRadius, radius);
-        if (!spot) return; // sem lugar livre agora; tenta no próximo ciclo
+        if (!spot || this.overlapsEnemy(spot, radius, true)) return;
 
         this.createEnemy(enemyType, {
             ...stats,
@@ -125,7 +125,7 @@ export default class EnemySpawner implements IScript {
         const minDistance = BOSS.minSpawnDistance + stats.size / 2
             + player.getBoundingInfo().boundingSphere.radiusWorld;
         const spot = Arena.randomEdgeSpawn(player.position.x, player.position.z, minDistance, stats.size / 2);
-        if (!spot) {
+        if (!spot || this.overlapsEnemy(spot, stats.size / 2)) {
             encounters.retrySpawn();
             return;
         }
@@ -151,6 +151,16 @@ export default class EnemySpawner implements IScript {
         }
     }
 
+    /** Evita começar dentro de um colisor, de onde moveWithCollisions não pode sair com segurança. */
+    private overlapsEnemy(spot: { x: number; z: number }, radius: number, bossOnly = false): boolean {
+        return EnemySpawner.enemies.some((enemy) => {
+            if (enemy.isDisposed() || (bossOnly && !enemy.metadata?.boss)) return false;
+            const reach = radius + (enemy.metadata?.initialStats?.size ?? 40) / 2 + 20;
+            return Math.abs(spot.x - enemy.position.x) < reach
+                && Math.abs(spot.z - enemy.position.z) < reach;
+        });
+    }
+
     private createEnemy(
         enemyType: keyof typeof ENEMIES,
         stats: EnemyStats,
@@ -167,7 +177,16 @@ export default class EnemySpawner implements IScript {
         });
         // Apoia o inimigo no chão da arena (o centro da caixa fica a "radius" acima do piso).
         enemyMesh.position.set(spot.x, ARENA.floorY + radius, spot.z);
-        enemyMesh.ellipsoid = new Vector3(radius, radius, radius);
+        // O movimento colide pelos pés: uma esfera alta permitiria ao boss
+        // deslizar para cima dos mobs pequenos e atravessá-los por cima.
+        const footHeight = Math.min(radius, 20);
+        enemyMesh.ellipsoid = new Vector3(radius, footHeight, radius);
+        enemyMesh.ellipsoidOffset = new Vector3(0, footHeight - radius, 0);
+        enemyMesh.checkCollisions = true;
+        enemyMesh.collisionGroup = boss ? ENEMY_COLLISION_GROUPS.boss : ENEMY_COLLISION_GROUPS.mob;
+        // Só o boss bloqueia mobs comuns. Paredes e colisores existentes continuam ativos.
+        enemyMesh.collisionMask = ~ENEMY_COLLISION_GROUPS.mob;
+        if (boss) enemyMesh.collisionMask = -1;
         enemyMesh.metadata = enemyMesh.metadata ?? {};
         enemyMesh.metadata.initialStats = { ...stats };
         enemyMesh.metadata.boss = boss;

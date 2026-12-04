@@ -30,6 +30,8 @@ const { Arena, ARENA, OBSTACLES } = require("../src/entities/arena.ts");
 const { GameState } = require("../src/gameState.ts");
 const { getBossRewardChoices } = require("../src/entities/upgrade.ts");
 const { PLAYER } = require("../src/entities/player.ts");
+const { ENEMIES } = require("../src/entities/enemy.ts");
+const EnemyIA = require("../src/scripts/EnemyIA.ts").default;
 const EnemySpawner = require("../src/scripts/EnemySpawner.ts").default;
 const Player = require("../src/scripts/moving.ts").default;
 const { Projectile } = require("../src/scripts/projectile.ts");
@@ -308,4 +310,113 @@ test("parar remove o boss sem recompensa e limpa os encontros", () => {
     assert.equal(world.encounters.active, null);
     assert.equal(world.encounters.warningLevel, null);
     assert.equal(world.screens.length, 0);
+});
+
+function spawnBoss(world, x = 500, z = 0) {
+    world.encounters.reachLevel(10);
+    for (let i = 0; i < 3; i++) world.spawner.onUpdate();
+    world.scene.onBeforeRenderObservable.notifyObservers(world.scene);
+    const boss = world.scene.getMeshByName("Boss");
+    boss.position.x = x;
+    boss.position.z = z;
+    boss.computeWorldMatrix(true);
+    return boss;
+}
+
+function spawnMob(world, x, z = 0) {
+    return world.spawner.createEnemy("slime", { ...ENEMIES.slime }, { x, z });
+}
+
+test("mobs são bloqueados pelo corpo invisível do boss, inclusive em passos grandes", () => {
+    const world = makeWorld();
+    world.scene.collisionsEnabled = true;
+    const boss = spawnBoss(world);
+    const mob = spawnMob(world, 1000);
+    mob.computeWorldMatrix(true);
+    for (let i = 0; i < 10; i++) {
+        mob.moveWithCollisions(new Vector3(-600, 0, 0));
+        mob.computeWorldMatrix(true);
+    }
+    assert.equal(boss.isVisible, false);
+    assert.ok(mob.position.x >= boss.position.x + 140 + 30 - 0.1);
+    assert.equal(mob.position.y, ARENA.floorY + 30);
+});
+
+test("boss em movimento também é bloqueado pelos mobs menores", () => {
+    const world = makeWorld();
+    world.scene.collisionsEnabled = true;
+    const boss = spawnBoss(world);
+    const mob = spawnMob(world, 1000);
+    mob.computeWorldMatrix(true);
+    const floorHeight = boss.position.y;
+    for (let i = 0; i < 10; i++) {
+        boss.moveWithCollisions(new Vector3(600, 0, 0));
+        boss.computeWorldMatrix(true);
+    }
+    assert.ok(boss.position.x <= mob.position.x - 140 - 30 + 0.1);
+    assert.equal(boss.position.y, floorHeight);
+});
+
+test("mobs comuns continuam livres entre si", () => {
+    const world = makeWorld();
+    world.scene.collisionsEnabled = true;
+    const mob = spawnMob(world, 1000);
+    const other = spawnMob(world, 500);
+    mob.computeWorldMatrix(true);
+    other.computeWorldMatrix(true);
+    mob.moveWithCollisions(new Vector3(-600, 0, 0));
+    assert.ok(mob.position.x < other.position.x);
+});
+
+test("boss não nasce sobre mobs; mobs não nascem dentro do boss", (t) => {
+    const world = makeWorld();
+    const mob = spawnMob(world, 500);
+    world.encounters.reachLevel(10);
+    t.mock.method(Arena, "randomEdgeSpawn", () => ({ x: 500, z: 0 }));
+    for (let i = 0; i < 3; i++) world.spawner.onUpdate();
+    assert.equal(world.encounters.active, null);
+    mob.dispose();
+    world.spawner.onUpdate();
+    assert.ok(world.encounters.active);
+    t.mock.method(Arena, "randomSpawn", () => ({ x: 500, z: 0 }));
+    // Usa o spawner real de mobs, que o fixture desativa durante os outros testes.
+    EnemySpawner.prototype.spawnEnemy.call(world.spawner);
+    assert.equal(EnemySpawner.enemies.length, 1);
+    assert.equal(EnemySpawner.enemies[0].name, "Boss");
+});
+
+test("XP é reduzido na morte e volta ao valor original para mobs já vivos após matar o boss", () => {
+    const world = makeWorld();
+    const drops = [];
+    world.player.addXp = (amount) => drops.push(amount);
+    function prepareMob(x) {
+        const mesh = spawnMob(world, x);
+        const ai = new EnemyIA(mesh);
+        // Carrega o estado de combate sem criar a GUI de canvas dos mobs no Node.
+        ai.stats = { ...mesh.metadata.initialStats };
+        return { mesh, ai };
+    }
+    world.encounters.reachLevel(10);
+    const before = prepareMob(1200);
+    before.ai.takedmg(100, true);
+    assert.deepEqual(drops, [25]); // Durante o aviso ainda não existe boss.
+    const existing = prepareMob(1200);
+    // Não dispara a GUI dos mobs: só o boss precisa iniciar para receber dano.
+    for (let i = 0; i < 3; i++) world.spawner.onUpdate();
+    const boss = world.scene.getMeshByName("Boss");
+    const bossAI = new EnemyIA(boss);
+    bossAI.onStart();
+    existing.ai.takedmg(100, true);
+    const during = prepareMob(1300);
+    const survivor = prepareMob(1400);
+    during.ai.takedmg(100, true);
+    assert.deepEqual(drops, [25, 6, 6]);
+    assert.equal(survivor.mesh.metadata.initialStats.xpDrop, 25);
+    bossAI.takedmg(2000, true);
+    assert.equal(world.encounters.active, null);
+    // Fecha a pausa de recompensa para matar o mob que nasceu durante a luta.
+    GameState.isPaused = false;
+    survivor.ai.takedmg(100, true);
+    assert.deepEqual(drops, [25, 6, 6, 25]);
+    assert.equal(world.screens[0].type, "boss");
 });

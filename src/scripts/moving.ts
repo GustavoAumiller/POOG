@@ -12,6 +12,7 @@ import { CameraManager } from "./cameraManager";
 import { ARENA } from "../entities/arena";
 import { GameUI } from "../ui/gameUI";
 import { BOSS, BossReward, getBossEncounters } from "../entities/boss";
+import { ENEMY_COLLISION_GROUPS } from "../entities/enemy";
 
 const inputMap: { [key: string]: boolean } = {};
 
@@ -250,7 +251,9 @@ export default class SceneComponent implements IScript {
         for (const child of this.mesh.getChildMeshes(false)) {
             if (child.checkCollisions) child.collisionGroup = OWN_COLLIDER_GROUP;
         }
-        this.mesh.collisionMask = -1 & ~OWN_COLLIDER_GROUP;
+        // Corpos de inimigos bloqueiam uns aos outros; o contato com o jogador
+        // continua sendo tratado por checkEnemyCollisions, como antes.
+        this.mesh.collisionMask = ~(OWN_COLLIDER_GROUP | ENEMY_COLLISION_GROUPS.mob | ENEMY_COLLISION_GROUPS.boss);
         this.playerModel = new PlayerModel(this.mesh);
         // Armas flutuando em volta do robô (a arma inicial continua no braço).
         this.weaponOrbit = new WeaponOrbit(this.mesh);

@@ -8,6 +8,9 @@ export interface EnemyStats {
     texture?: string;
 }
 
+// Bits separados permitem bloquear boss contra mobs, mantendo mobs livres entre si.
+export const ENEMY_COLLISION_GROUPS = { mob: 4, boss: 8 };
+
 export const ENEMIES = {
     // Vida base e XP.
     slime: {
