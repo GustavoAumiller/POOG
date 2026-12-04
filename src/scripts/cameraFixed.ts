@@ -34,7 +34,10 @@ export default class CameraFixed implements IScript, CameraRig {
         this.camera.position.copyFrom(target.add(this.offset));
     }
 
+    // Direção horizontal (no plano XZ) para onde a câmera olha.
+    // "Frente" do jogador = essa direção; "direita" = 90° à direita dela.
     public getYaw(): number {
-        return this.camera.rotation.y;
+        const forward = this.camera.getDirection(Vector3.Forward());
+        return Math.atan2(forward.x, forward.z);
     }
 }

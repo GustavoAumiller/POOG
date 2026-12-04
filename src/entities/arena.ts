@@ -93,6 +93,13 @@ export function createArena(scene: Scene): () => void {
     scene.collisionsEnabled = true;
     colliders.length = 0;
 
+    // Colisores de sobra do editor (ex.: "box Collider", 100x100x100 na origem, invisível).
+    // Eles bloqueiam o jogador no spawn e fazem ele deslizar sempre para o mesmo lado.
+    // Os limites reais da arena são as paredes e obstáculos criados abaixo.
+    for (const m of scene.meshes) {
+        if (m.metadata?.isCollisionMesh) m.checkCollisions = false;
+    }
+
     // Esconde o plano antigo. Não use setEnabled(false): o EnemySpawner pode estar
     // anexado a essa malha e os scripts parariam de rodar.
     const oldGround = scene.meshes.find((m) => /ground|floor|chao|ch[ãa]o/i.test(m.name));
