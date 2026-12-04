@@ -240,6 +240,18 @@ function isAvailable(upgrade: Upgrade, weapons: string[]): boolean {
     return true;
 }
 
+/** Recompensa extra, independente do nível atual do jogador. */
+export function getBossRewardChoices(stats: PlayerStats, count: number = 3): Upgrade[] {
+    const shuffle = (list: Upgrade[]) => [...list].sort(() => Math.random() - 0.5);
+    const specials = shuffle(specialUpgrades(stats).filter((u) => isAvailable(u, stats.weapons)));
+    // No início há só dois especiais disponíveis. Completa com desbloqueios e,
+    // depois, upgrades normais, sem oferecer especiais de armas bloqueadas.
+    const available = WEAPON_UPGRADES.filter((u) => isAvailable(u, stats.weapons));
+    const unlocks = shuffle(available.filter((u) => u.unlocksWeapon));
+    const normal = shuffle([...available.filter((u) => !u.unlocksWeapon), ricochetUpgrade(stats)]);
+    return [...specials, ...unlocks, ...normal].slice(0, count);
+}
+
 /**
  * Monta as opções de um nível: a primeira (esquerda) é sempre vida ou velocidade.
  * Em níveis múltiplos de 10, as demais são upgrades especiais; se não houver especiais

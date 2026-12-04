@@ -1,7 +1,7 @@
 import type { Upgrade } from "../entities/upgrade";
 import { WEAPONS } from "../entities/guns";
 import { modelPreview } from "./modelPreview";
-import type { BossHealth } from "../entities/boss";
+import type { BossHealth, BossReward } from "../entities/boss";
 
 /**
  * Interface do jogo em HTML/CSS sobre o canvas: HUD (vida, nível, XP, tempo)
@@ -159,7 +159,7 @@ kbd {
 /* ---------- Cartas de upgrade ---------- */
 .sa-cards {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(var(--card-columns, 4), minmax(0, 1fr));
     gap: 14px;
     margin-top: 4px;
 }
@@ -231,7 +231,7 @@ function accentFor(upgrade: Upgrade): string {
 }
 
 function tagFor(upgrade: Upgrade): string {
-    if (!upgrade.weaponId) return upgrade.id === "life" ? "Jogador · Vida" : "Jogador · Movimento";
+    if (!upgrade.weaponId) return upgrade.iconModel === "icon_life" ? "Jogador · Vida" : "Jogador · Movimento";
     return WEAPONS[upgrade.weaponId]?.label ?? upgrade.weaponId;
 }
 
@@ -389,6 +389,19 @@ export class GameUI {
 
     /** Mostra as opções de um nível. Clique ou teclas 1 a 4 escolhem. */
     public showUpgrades(level: number, choices: Upgrade[], onPick: (upgrade: Upgrade) => void): void {
+        this.showUpgradeCards(choices, onPick, `Nível ${level}`, "Escolha um upgrade");
+    }
+
+    public showBossReward(reward: BossReward, choices: Upgrade[], onPick: (upgrade: Upgrade) => void): void {
+        this.showUpgradeCards(choices, onPick,
+            `Boss do nível ${reward.level} derrotado`, "Escolha sua recompensa",
+            `+${reward.xp} XP · +${reward.healed} de vida. Escolha um bônus extra; os upgrades de nível vêm a seguir.`);
+    }
+
+    private showUpgradeCards(
+        choices: Upgrade[], onPick: (upgrade: Upgrade) => void,
+        kicker: string, title: string, description?: string,
+    ): void {
         const cards = choices.map((u, i) => `
             <button class="sa-card" data-index="${i}" style="--accent:${accentFor(u)}">
                 <span class="key">${i + 1}</span>
@@ -401,10 +414,11 @@ export class GameUI {
 
         this.openOverlay(`
             <div class="sa-modal">
-                <div class="sa-kicker">Nível ${level}</div>
-                <h1 class="sa-title">Escolha um upgrade</h1>
+                <div class="sa-kicker">${escapeHtml(kicker)}</div>
+                <h1 class="sa-title">${escapeHtml(title)}</h1>
                 <div class="sa-stripe"></div>
-                <div class="sa-cards">${cards}</div>
+                ${description ? `<p class="sa-sub">${escapeHtml(description)}</p>` : ""}
+                <div class="sa-cards" style="--card-columns:${choices.length}">${cards}</div>
                 <p class="sa-help">Clique ou pressione <kbd>1</kbd> a <kbd>${choices.length}</kbd></p>
             </div>
         `);
@@ -418,9 +432,14 @@ export class GameUI {
             });
         });
 
+        let picked = false;
         const pick = (index: number) => {
+            if (picked || this.overlay !== overlay) return;
             const upgrade = choices[index];
-            if (upgrade) onPick(upgrade);
+            if (upgrade) {
+                picked = true;
+                onPick(upgrade);
+            }
         };
 
         this.overlay?.querySelectorAll<HTMLButtonElement>(".sa-card").forEach((card) => {
@@ -429,6 +448,7 @@ export class GameUI {
 
         // Atalhos de teclado: 1 a 4 (ou o número de opções disponíveis).
         this.keyHandler = (e: KeyboardEvent) => {
+            if (e.repeat) return;
             const n = Number(e.key);
             if (Number.isInteger(n) && n >= 1 && n <= choices.length) pick(n - 1);
         };

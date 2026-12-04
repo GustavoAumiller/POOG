@@ -25,6 +25,12 @@ export interface BossHealth {
     maxHp: number;
 }
 
+export interface BossReward {
+    level: number;
+    xp: number;
+    healed: number;
+}
+
 export function getBossStats(level: number): EnemyStats {
     const order = Math.max(1, Math.floor(level / BOSS.levelInterval));
     const hp = BOSS.baseHp * level;

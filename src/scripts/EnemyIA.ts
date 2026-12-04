@@ -158,7 +158,9 @@ export default class EnemyIA implements IScript {
             const playerComponent = player?.metadata?.playerComponent;
 
             this.mesh.dispose();
-            if (!this.boss && playerComponent && typeof playerComponent.addXp === "function") {
+            if (this.boss && typeof playerComponent?.receiveBossReward === "function") {
+                playerComponent.receiveBossReward(this.boss.level);
+            } else if (!this.boss && playerComponent && typeof playerComponent.addXp === "function") {
                 playerComponent?.addXp(this.stats.xpDrop);
             }
         }
