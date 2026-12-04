@@ -4,13 +4,12 @@ import { Projectile } from "./projectile";
 import { PLAYER, PlayerStats } from "../entities/player";
 import { PlayerModel } from "../entities/playerModel";
 import { GameState, frameScale } from "../gameState";
-import { getRandomUpgrades, Upgrade } from "../entities/upgrade";
+import { getUpgradeChoices, Upgrade } from "../entities/upgrade";
 import { getWeapon } from "../entities/guns";
 import EnemySpawner from "./EnemySpawner";
-import {AdvancedDynamicTexture, Rectangle, TextBlock }  from "@babylonjs/gui";
 import { CameraManager } from "./cameraManager";
-import type Camera from "./camera";
 import { ARENA } from "../entities/arena";
+import { GameUI } from "../ui/gameUI";
 
 const inputMap: { [key: string]: boolean } = {};
 
@@ -19,6 +18,9 @@ const CAMERA_KEYS: { [code: string]: number } = {
     Digit2: 2, Numpad2: 2,
     Digit3: 3, Numpad3: 3,
 };
+
+/** Quantas opções aparecem a cada nível (a da esquerda é sempre vida ou velocidade). */
+const UPGRADE_CHOICES = 4;
 
 export default class SceneComponent implements IScript {
     // Cópia: upgrades e dano não podem alterar o objeto base em entities/player.ts.
@@ -32,9 +34,7 @@ export default class SceneComponent implements IScript {
     private lastDamageTime = 0;
     private damageCooldown = 1000;
     private weaponTimers: { [weaponId: string]: number } = {};
-    private hpBar!: Rectangle;
-    private ui!: AdvancedDynamicTexture;
-    private timerText!: TextBlock;
+    private hud?: GameUI;
     private gameTime = 0;
     private lastDisplayedSecond = -1;
     private modelYawOffset = 0; //mudar caso a camera esteja apontado para lugar errado
@@ -52,6 +52,8 @@ export default class SceneComponent implements IScript {
         this.statsP.xp += amount;
         if (this.statsP.xp >= this.statsP.xpToNextLevel) {
             this.levelUp();
+        } else {
+            this.refreshHud();
         }
     }
 
@@ -64,101 +66,30 @@ export default class SceneComponent implements IScript {
     }
 
     private showUpgradeScreen(): void {
-        const existing = document.getElementById("upgrade-screen");
-        if (existing) return;
         this.unlockPointer();
+        const choices = getUpgradeChoices(this.statsP, UPGRADE_CHOICES);
+        this.hud?.showUpgrades(this.statsP.level, choices, (upgrade) => this.chooseUpgrade(upgrade));
+    }
 
-        const options = getRandomUpgrades(3, this.statsP.weapons);
+    private chooseUpgrade(upgrade: Upgrade): void {
+        this.applyUpgrade(upgrade);
+        this.hud?.closeOverlay();
 
-        const screen = document.createElement("div");
-        screen.id = "upgrade-screen";
-        screen.style.cssText = `
-            position: fixed;
-            top: 0; left: 0;
-            width: 100%; height: 100%;
-            background: rgba(0, 0, 0, 0.8);
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            z-index: 9997;
-            font-family: sans-serif;
-            color: white;
-            gap: 1.5rem;
-        `;
+        const canvas = this.mesh.getScene().getEngine().getRenderingCanvas();
+        setTimeout(() => canvas?.focus(), 50);
 
-        const title = document.createElement("h1");
-        title.textContent = `🎉 Nível ${this.statsP.level}! Escolha um upgrade:`;
-        title.style.cssText = "font-size: 2rem; margin-bottom: 1rem;";
-        screen.appendChild(title);
-
-        const cardsContainer = document.createElement("div");
-        cardsContainer.style.cssText = `
-            display: flex;
-            gap: 1.5rem;
-            flex-wrap: wrap;
-            justify-content: center;
-        `;
-
-        for (const upgrade of options) {
-            const card = document.createElement("button");
-            card.style.cssText = `
-                background: #1a1a2e;
-                border: 2px solid #e74c3c;
-                border-radius: 12px;
-                color: white;
-                padding: 1.5rem 2rem;
-                width: 200px;
-                cursor: pointer;
-                font-size: 1rem;
-                display: flex;
-                flex-direction: column;
-                align-items: center;
-                gap: 0.75rem;
-                transition: background 0.2s;
-            `;
-
-            card.innerHTML = `
-                <span style="font-size: 1.4rem; font-weight: bold;">${upgrade.label}</span>
-                <span style="font-size: 0.9rem; color: #aaa;">${upgrade.description}</span>
-            `;
-
-            card.addEventListener("mouseenter", () => {
-                card.style.background = "#2d2d4e";
-            });
-            card.addEventListener("mouseleave", () => {
-                card.style.background = "#1a1a2e";
-            });
-
-            card.addEventListener("click", () => {
-                this.applyUpgrade(upgrade);
-                screen.remove();
-
-                setTimeout(() => {
-                    const canvas = this.mesh.getScene().getEngine().getRenderingCanvas();
-                    canvas?.focus();
-                }, 50);
-
-                if (this.statsP.xp >= this.statsP.xpToNextLevel) {
-                    this.levelUp();
-                } else {
-                    this.resumeGame();
-                }
-            });
-
-            cardsContainer.appendChild(card);
+        // Se o XP sobrou para mais um nível, abre outra escolha em vez de retomar.
+        if (this.statsP.xp >= this.statsP.xpToNextLevel) {
+            this.levelUp();
+        } else {
+            this.resumeGame();
         }
-
-        screen.appendChild(cardsContainer);
-        document.body.appendChild(screen);
     }
 
     private applyUpgrade(upgrade: Upgrade): void {
         upgrade.apply(this.statsP);
-
         this.speed = this.statsP.speed;
-        this.updateHpUI();
-
+        this.refreshHud();
     }
 
     public takedmg(amount: number): void {
@@ -169,7 +100,7 @@ export default class SceneComponent implements IScript {
 
         this.lastDamageTime = now;
         this.statsP.hp -= amount;
-        this.updateHpUI();
+        this.refreshHud();
 
         if (this.statsP.hp <= 0) {
             this.triggerGameOver();
@@ -178,51 +109,15 @@ export default class SceneComponent implements IScript {
 
     private triggerGameOver(): void {
         GameState.isGameOver = true;
-        document.getElementById("upgrade-screen")?.remove();
-        this.showGameOverScreen();
-    }
-
-    private showGameOverScreen(): void {
-        const existing = document.getElementById("game-over-screen");
-        if (existing) return;
         this.unlockPointer();
-
-        const screen = document.createElement("div");
-        screen.id = "game-over-screen";
-        screen.style.cssText = `
-            position: fixed;
-            top: 0; left: 0;
-            width: 100%; height: 100%;
-            background: rgba(0, 0, 0, 0.85);
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            z-index: 9999;
-            font-family: sans-serif;
-            color: white;
-        `;
-
-        screen.innerHTML = `
-            <h1 style="font-size: 4rem; margin-bottom: 1rem; color: #e74c3c;">GAME OVER</h1>
-            <p style="font-size: 1.5rem; margin-bottom: 2rem;">
-                Nível ${this.statsP.level} — ${this.statsP.xp} XP acumulado
-            </p>
-            <button id="restart-btn" style="
-                padding: 1rem 2.5rem;
-                font-size: 1.2rem;
-                background: #e74c3c;
-                color: white;
-                border: none;
-                border-radius: 8px;
-                cursor: pointer;
-            ">Jogar Novamente</button>
-        `;
-
-        document.body.appendChild(screen);
-        document.getElementById("restart-btn")?.addEventListener("click", () => {
-            window.location.reload();
-        });
+        this.hud?.showGameOver(
+            {
+                time: this.formatTime(this.gameTime),
+                level: this.statsP.level,
+                xp: this.statsP.xp,
+            },
+            () => window.location.reload(),
+        );
     }
 
     public constructor(public mesh: Mesh) {}
@@ -235,25 +130,42 @@ export default class SceneComponent implements IScript {
         Promise.resolve(canvas?.requestPointerLock()).catch(() => {});
     }
 
-        private unlockPointer(): void {
+    private unlockPointer(): void {
         if (document.pointerLockElement) document.exitPointerLock();
     }
- 
-    //metodos comum para pausar e despausar o jogo travando e destravando o mouse 
+
+    //metodos comum para pausar e despausar o jogo travando e destravando o mouse
     private pauseGame(): void {
         if (GameState.isPaused || GameState.isGameOver) return;
         GameState.isPaused = true;
         for (const k in inputMap) inputMap[k] = false;
-        this.togglePauseScreen(true);
+        this.hud?.showPause(() => this.resumeGame());
         this.unlockPointer();
     }
- 
+
     private resumeGame(): void {
         GameState.isPaused = false;
-        this.togglePauseScreen(false);
+        this.hud?.closeOverlay();
         this.lockPointer();
     }
 
+    private formatTime(ms: number): string {
+        const totalSeconds = Math.floor(ms / 1000);
+        const minutes = Math.floor(totalSeconds / 60);
+        const seconds = totalSeconds % 60;
+        return `${minutes.toString().padStart(2, "0")}:${seconds.toString().padStart(2, "0")}`;
+    }
+
+    private refreshHud(): void {
+        this.hud?.setHud({
+            hp: this.statsP.hp,
+            maxHp: this.statsP.maxHp,
+            level: this.statsP.level,
+            xp: this.statsP.xp,
+            xpToNext: this.statsP.xpToNextLevel,
+            time: this.formatTime(this.gameTime),
+        });
+    }
 
 
     public onStart(): void {
@@ -294,7 +206,7 @@ export default class SceneComponent implements IScript {
             }
 
             const cameraSlot = CAMERA_KEYS[e.code];
-            
+
             if (cameraSlot) {
                 if (!GameState.isPaused && !GameState.isGameOver) CameraManager.select(cameraSlot);
                 return;
@@ -322,134 +234,11 @@ export default class SceneComponent implements IScript {
         document.addEventListener("keyup", this.onKeyUp);
         document.addEventListener("pointerlockchange", this.onPointerLockChange);
 
-        this.ui = AdvancedDynamicTexture.CreateFullscreenUI("UI",true,this.mesh.getScene());
-
-        this.timerText = new TextBlock();
-
-        this.timerText.text = "00:00";
-        this.timerText.color = "white";
-        this.timerText.fontSize = 28;
-
-        this.timerText.top = "-45%";
-        this.timerText.left = "0px";
-
-        this.ui.addControl(this.timerText);
-
-        const hpBg = new Rectangle();
-        hpBg.width = "150px";
-        hpBg.height = "15px";
-        hpBg.thickness = 1.5;
-        hpBg.color = "white";
-        hpBg.background = "black";
-
-        this.ui.addControl(hpBg);
-
-        this.hpBar = new Rectangle();
-        this.hpBar.width = 1;
-        this.hpBar.height = 1;
-        this.hpBar.thickness = 0;
-        this.hpBar.background = "green";
-        this.hpBar.horizontalAlignment = Rectangle.HORIZONTAL_ALIGNMENT_LEFT;
-
-        hpBg.addControl(this.hpBar);
-
-        hpBg.linkWithMesh(this.mesh);
-        hpBg.linkOffsetY = -100;
-        this.updateHpUI();
-        this.showStartScreen();
-    }
-    
-    private updateHpUI(): void {
-
-        const percent = this.statsP.hp / this.statsP.maxHp;
-
-        this.hpBar.width = percent;
-
-            if (percent > 0.6) {
-                this.hpBar.background = "green";
-            } else if (percent > 0.3) {
-                this.hpBar.background = "yellow";
-            } else {
-                this.hpBar.background = "red";
-            }
+        this.hud = new GameUI();
+        this.refreshHud();
+        this.hud.showStart(() => this.resumeGame());
     }
 
-    private showStartScreen(): void {
-        const screen = document.createElement("div");
-        screen.id = "start-screen";
-        screen.style.cssText = `
-            position: fixed;
-            top: 0; left: 0;
-            width: 100%; height: 100%;
-            background: rgba(0, 0, 0, 0.85);
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            z-index: 9999;
-            font-family: sans-serif;
-            color: white;
-        `;
-        screen.innerHTML = `
-            <h1 style="font-size: 4rem; margin-bottom: 2rem;">Survival Arena</h1>
-            <button id="start-btn" style="
-                padding: 1rem 2.5rem;
-                font-size: 1.2rem;
-                background: #e74c3c;
-                color: white;
-                border: none;
-                border-radius: 8px;
-                cursor: pointer;
-            ">Iniciar</button>
-        `;
-        document.body.appendChild(screen);
- 
-        document.getElementById("start-btn")?.addEventListener("click", () => {
-            screen.remove();
-            this.resumeGame();
-        });
-    }
-
-
-    private togglePauseScreen(show: boolean): void {
-        const existing = document.getElementById("pause-screen");
-        if (show) {
-            if (existing) return;
-            const screen = document.createElement("div");
-            screen.id = "pause-screen";
-            screen.style.cssText = `
-                position: fixed;
-                top: 0; left: 0;
-                width: 100%; height: 100%;
-                background: rgba(0, 0, 0, 0.6);
-                display: flex;
-                flex-direction: column;
-                align-items: center;
-                justify-content: center;
-                z-index: 9998;
-                font-family: sans-serif;
-                color: white;
-            `;
-            screen.innerHTML = `
-                <h1 style="font-size: 3rem;">PAUSADO</h1>
-                <button id="resume-btn" style="
-                    margin-top: 1.5rem;
-                    padding: 1rem 2.5rem;
-                    font-size: 1.2rem;
-                    background: #e74c3c;
-                    color: white;
-                    border: none;
-                    border-radius: 8px;
-                    cursor: pointer;
-                ">Continuar</button>
-            `;
-            document.body.appendChild(screen);
-            document.getElementById("resume-btn")?.addEventListener("click", () => this.resumeGame());
-
-        } else {
-            existing?.remove();
-        }
-    }
     private updateTarget(dt: number): AbstractMesh | null {
         this.targetUpdateTimer += dt;
 
@@ -502,7 +291,7 @@ export default class SceneComponent implements IScript {
             if (dx * dx + dz * dz > 300 * 300) {
                 continue;
             }
-            
+
             if (this.mesh.intersectsMesh(enemy, false)) {
                 const dmg = enemy.metadata?.initialStats?.dmg ?? 1;
                 this.takedmg(dmg);
@@ -522,17 +311,10 @@ export default class SceneComponent implements IScript {
 
         if (totalSeconds !== this.lastDisplayedSecond) {
             this.lastDisplayedSecond = totalSeconds;
-
-            const minutes = Math.floor(totalSeconds / 60);
-            const seconds = totalSeconds % 60;
-
-            this.timerText.text =
-                `${minutes.toString().padStart(2, "0")}:${seconds.toString().padStart(2, "0")}`;
+            this.refreshHud();
         }
 
         const target = this.updateTarget(dt);
-
-        // O restante do onUpdate permanece igual.
 
         for (const weaponId of this.statsP.weapons) {
             if (this.weaponTimers[weaponId] === undefined) {
@@ -566,7 +348,7 @@ export default class SceneComponent implements IScript {
                 this.weaponTimers[weaponId] = 0;
             }
         }
-        
+
         this.projectiles = Projectile.updateAll(
             this.projectiles,
             EnemySpawner.enemies
@@ -578,12 +360,12 @@ export default class SceneComponent implements IScript {
         const forward = new Vector3(Math.sin(camYaw), 0, Math.cos(camYaw));
         const right   = new Vector3(Math.cos(camYaw), 0, -Math.sin(camYaw));
         const move = Vector3.Zero();
- 
+
         if (inputMap["ArrowUp"]    || inputMap["KeyW"]) move.addInPlace(forward);
         if (inputMap["ArrowDown"]  || inputMap["KeyS"]) move.subtractInPlace(forward);
         if (inputMap["ArrowRight"] || inputMap["KeyD"]) move.addInPlace(right);
         if (inputMap["ArrowLeft"]  || inputMap["KeyA"]) move.subtractInPlace(right);
- 
+
         const previousPosition = this.mesh.position.clone();
         if (move.lengthSquared() > 0) {
             move.normalize().scaleInPlace(this.speed * frameScale(dt));
@@ -608,10 +390,8 @@ export default class SceneComponent implements IScript {
         if (this.onKeyUp) document.removeEventListener("keyup", this.onKeyUp);
         if (this.onPointerLockChange) document.removeEventListener("pointerlockchange", this.onPointerLockChange);
         for (const k in inputMap) inputMap[k] = false;
-        for (const id of ["start-screen", "pause-screen", "upgrade-screen", "game-over-screen"]) {
-            document.getElementById(id)?.remove();
-        }
-        this.ui?.dispose();
+        this.hud?.dispose();
+        this.hud = undefined;
 
         this.playerModel?.dispose();
         this.playerModel = undefined;
