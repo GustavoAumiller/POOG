@@ -4,6 +4,7 @@
 	"private": true,
 	"main": "electron.js",
 	"scripts": {
+		"test": "node tests/boss.test.cjs",
 		"dev": "next dev",
 		"build": "next build",
 		"generate": "babylonjs-editor-cli pack",

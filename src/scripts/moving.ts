@@ -345,7 +345,7 @@ export default class SceneComponent implements IScript {
             const dx = this.mesh.position.x - enemy.position.x;
             const dz = this.mesh.position.z - enemy.position.z;
 
-            const reach = (enemy.metadata?.initialStats?.size ?? 40) / 2
+            const reach = enemy.getBoundingInfo().boundingSphere.radiusWorld
                 + this.mesh.getBoundingInfo().boundingSphere.radiusWorld;
             if (dx * dx + dz * dz > reach * reach) {
                 continue;
