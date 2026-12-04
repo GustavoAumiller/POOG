@@ -49,12 +49,14 @@ export default class EnemySpawner implements IScript {
     }
 
     private getEnemyMultiplier() {
+        // Escalonamento por minuto de partida. Vida e velocidade crescem devagar: o que
+        // acompanha o jogador é o dano ganho com os upgrados.
         const minutes = this.gameTime / 60000;
 
         return {
-            hp: 1 + minutes * 1,
-            xp: 1 + minutes * 2,
-            speed: 1 + minutes * 0.2
+            hp: 1 + minutes * 0.25,
+            xp: 1 + minutes * 0.2,
+            speed: 1 + minutes * 0.1
         };
     }
     

@@ -5,7 +5,10 @@ export interface WeaponStats {
     label: string;
     diameter: number;
     color: Color3;
-    damageMultiplier: number;
+    // Dano por acerto no nível 0 de upgrade.
+    baseDamage: number;
+    // Crescimento por nível de upgrade de dano, em fração do dano base (0.5 = +50% por nível).
+    damageGrowth: number;
     fireRateMultiplier: number;
     projectileCount: number;
     spreadAngle: number;
@@ -18,7 +21,8 @@ export const WEAPONS: { [key: string]: WeaponStats } = {
         label: "⚡ Arma Inicial",
         diameter: 50,
         color: new Color3(1, 1, 0),
-        damageMultiplier: 1,
+        baseDamage: 4,
+        damageGrowth: 0.5,     // arma básica: cresce mais que as demais
         fireRateMultiplier: 1,
         projectileCount: 1,
         spreadAngle: 0,
@@ -29,7 +33,8 @@ export const WEAPONS: { [key: string]: WeaponStats } = {
         label: "🔵 Metralhadora",
         diameter: 25,
         color: new Color3(0, 0, 0),
-        damageMultiplier: 0.6,
+        baseDamage: 1.5,
+        damageGrowth: 0.2,
         fireRateMultiplier: 3,
         projectileCount: 1,
         spreadAngle: 0,
@@ -40,7 +45,8 @@ export const WEAPONS: { [key: string]: WeaponStats } = {
         label: "🟣 Canhão de Plasma",
         diameter: 100,
         color: new Color3(0.6, 0, 1),
-        damageMultiplier: 10,
+        baseDamage: 16,
+        damageGrowth: 0.2,
         fireRateMultiplier: 0.2,
         projectileCount: 1,
         spreadAngle: 0,
@@ -51,7 +57,8 @@ export const WEAPONS: { [key: string]: WeaponStats } = {
         label: "🔴 Shotgun",
         diameter: 40,
         color: new Color3(1, 0, 0),
-        damageMultiplier: 1.2,
+        baseDamage: 2.5,       // por projétil
+        damageGrowth: 0.2,
         fireRateMultiplier: 0.6,
         projectileCount: 3,
         spreadAngle: 45,

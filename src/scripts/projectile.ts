@@ -375,13 +375,10 @@ export class Projectile {
         const playerStats =
             playerMesh?.metadata?.playerComponent?.statsP;
 
-        const playerDmg = playerStats?.dmg ?? 1;
-
         const weapon = getWeapon(weaponId);
 
         let count = weapon.projectileCount;
         let pierce = weapon.pierceCount;
-        let dmgMultiplier = weapon.damageMultiplier;
         let spread = weapon.spreadAngle;
         let diameter = weapon.diameter;
 
@@ -397,12 +394,6 @@ export class Projectile {
             diameter += playerStats?.plasmaBonusSize ?? 0;
         }
 
-        // Bônus da arma padrão.
-        if (weaponId === "default") {
-            dmgMultiplier +=
-                (playerStats?.defaultBonusDmg ?? 0) /
-                (playerDmg || 1);
-        }
 
         const meshKey = `${weaponId}_${diameter}`;
 
@@ -437,10 +428,13 @@ export class Projectile {
             bases.set(meshKey, base);
         }
 
-        const finalDamage = Math.max(
-            1,
-            Math.floor(playerDmg * dmgMultiplier)
-        );
+        // Dano = base da arma * (1 + crescimento * níveis de upgrade) * multiplicador global do jogador.
+        // Sem arredondamento: as armas têm danos pequenos e o floor distorcia o balanceamento.
+        const damageLevel = playerStats?.damageLevels?.[weaponId] ?? 0;
+        const finalDamage =
+            weapon.baseDamage *
+            (1 + weapon.damageGrowth * damageLevel) *
+            (playerStats?.dmg ?? 1);
 
         const projectiles: Projectile[] = [];
 

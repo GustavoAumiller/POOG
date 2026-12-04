@@ -1,11 +1,27 @@
 import { PlayerStats } from "./player";
+import { WEAPONS } from "./guns";
 
 export interface Upgrade {
     id: string;
     label: string;
     description: string;
-    requiresWeapon?: string; 
+    requiresWeapon?: string;
     apply: (stats: PlayerStats) => void;
+}
+
+/** Upgrade de dano de uma arma. O crescimento vem de WEAPONS, então o texto nunca fica desatualizado. */
+function damageUpgrade(weaponId: string): Upgrade {
+    const weapon = WEAPONS[weaponId];
+    const pct = Math.round(weapon.damageGrowth * 100);
+    return {
+        id: `dmg_${weaponId}`,
+        label: `🗡️ ${weapon.label}: +Dano`,
+        description: `Aumenta o dano desta arma em ${pct}% do dano base`,
+        requiresWeapon: weaponId,
+        apply: (stats) => {
+            stats.damageLevels[weaponId] = (stats.damageLevels[weaponId] ?? 0) + 1;
+        }
+    };
 }
 
 export const UPGRADES: Upgrade[] = [
@@ -64,13 +80,10 @@ export const UPGRADES: Upgrade[] = [
         requiresWeapon: "fast_gun",
         apply: (stats) => { stats.fastGunBonusAtkSpeed += 0.25; }
     },
-    {
-        id: "default_extra_dmg",
-        label: "🗡️ Arma Inicial: +Dano",
-        description: "Arma inicial causa +2 de dano",
-        requiresWeapon: "default",
-        apply: (stats) => { stats.defaultBonusDmg += 2; }
-    },
+    damageUpgrade("default"),
+    damageUpgrade("fast_gun"),
+    damageUpgrade("shotgun"),
+    damageUpgrade("plasma_cannon"),
 {
     id: "plasma_extra_pierce",
     label: "︻芫═─── Sniper : +Perfuração",

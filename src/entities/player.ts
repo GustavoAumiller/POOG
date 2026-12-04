@@ -11,9 +11,10 @@ export interface PlayerStats {
     shotgunBonusProjectiles: number;
     shotgunBonusSpread: number;
     fastGunBonusAtkSpeed: number;
-    defaultBonusDmg: number;
+    // Níveis de upgrade de dano por arma (id da arma -> quantidade de upgrades pegos).
+    damageLevels: { [weaponId: string]: number };
     plasmaBonusPierce: number;
-    plasmaBonusSize: number; 
+    plasmaBonusSize: number;
 }
 
 export const PLAYER = {
@@ -30,7 +31,7 @@ export const PLAYER = {
         shotgunBonusProjectiles: 0,
         shotgunBonusSpread: 0,
         fastGunBonusAtkSpeed: 0,
-        defaultBonusDmg: 0,
+        damageLevels: {},
         plasmaBonusPierce: 0,
         plasmaBonusSize: 0,
     },

@@ -22,7 +22,11 @@ const CAMERA_KEYS: { [code: string]: number } = {
 
 export default class SceneComponent implements IScript {
     // Cópia: upgrades e dano não podem alterar o objeto base em entities/player.ts.
-    public statsP: PlayerStats = { ...PLAYER.player1, weapons: [...PLAYER.player1.weapons] };
+    public statsP: PlayerStats = {
+        ...PLAYER.player1,
+        weapons: [...PLAYER.player1.weapons],
+        damageLevels: { ...PLAYER.player1.damageLevels },
+    };
     private speed = this.statsP.speed;
     private projectiles: Projectile[] = [];
     private lastDamageTime = 0;

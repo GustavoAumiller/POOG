@@ -469,6 +469,7 @@ export function createObstacleTexture(scene: Scene): DynamicTexture {
 const ALERT_BAND = 14;      // espessura da faixa de alerta, em unidades de mundo
 const STRIPE = 12;          // largura de cada listra diagonal, em unidades de mundo
 const PX_PER_UNIT = 1;      // 1 pixel = 1 unidade: a proporção da textura é exata
+const ELONGATED_RATIO = 2;  // caixa com lados em proporção >= 2:1 é "alongada" e não recebe faixa na tampa
 
 export function createObstacleTopTexture(scene: Scene, w: number, d: number): DynamicTexture {
     const toPx = (units: number) => Math.min(1024, Math.max(64, Math.round(units * PX_PER_UNIT)));
@@ -485,6 +486,15 @@ export function createObstacleTopTexture(scene: Scene, w: number, d: number): Dy
     for (let i = 0; i < W * H / 60; i++) {
         ctx.fillStyle = rand() > 0.5 ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.12)";
         ctx.fillRect(rand() * W, rand() * H, 1 + rand() * 2, 1 + rand() * 2);
+    }
+
+    // Caixas alongadas (proporção de ELONGATED_RATIO ou mais) ficam só com metal na tampa.
+    if (Math.max(w, d) / Math.min(w, d) >= ELONGATED_RATIO) {
+        tex.update();
+        tex.wrapU = Texture.CLAMP_ADDRESSMODE;
+        tex.wrapV = Texture.CLAMP_ADDRESSMODE;
+        tex.anisotropicFilteringLevel = 8;
+        return tex;
     }
 
     // Faixa de alerta: moldura de ALERT_BAND unidades ao redor da tampa.
