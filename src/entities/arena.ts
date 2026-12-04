@@ -58,6 +58,24 @@ export const Arena = {
         }
         return null;
     },
+
+    /** Sorteia uma borda e um ponto dentro dela, com margem para o corpo inteiro. */
+    randomEdgeSpawn(cx: number, cz: number, minDist: number, radius: number) {
+        const limit = ARENA.half - radius - 40;
+        if (limit <= 0) return null;
+        for (let i = 0; i < 60; i++) {
+            const edge = Math.floor(Math.random() * 4);
+            const along = (Math.random() * 2 - 1) * limit;
+            const inset = limit - Math.random() * 120;
+            const x = edge < 2 ? (edge === 0 ? -inset : inset) : along;
+            const z = edge < 2 ? along : (edge === 2 ? -inset : inset);
+            const dx = x - cx;
+            const dz = z - cz;
+            if (dx * dx + dz * dz < minDist * minDist) continue;
+            if (Arena.isFree(x, z, radius + 20)) return { x, z };
+        }
+        return null;
+    },
 };
 
 /**
