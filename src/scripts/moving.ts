@@ -3,6 +3,7 @@ import { IScript } from "babylonjs-editor-tools";
 import { Projectile } from "./projectile";
 import { PLAYER, PlayerStats } from "../entities/player";
 import { PlayerModel } from "../entities/playerModel";
+import { WeaponOrbit } from "../entities/weaponModel";
 import { GameState, frameScale } from "../gameState";
 import { getRandomUpgrades, Upgrade } from "../entities/upgrade";
 import { getWeapon } from "../entities/guns";
@@ -35,6 +36,7 @@ export default class SceneComponent implements IScript {
     private modelYawOffset = 0; //mudar caso a camera esteja apontado para lugar errado
     private pointerWasLocked = false; // verifica se o mouse esta travado
     private playerModel?: PlayerModel;
+    private weaponOrbit?: WeaponOrbit;
     private targetUpdateTimer = 0;
     private targetUpdateInterval = 100;
     private currentTarget: AbstractMesh | null = null;
@@ -269,7 +271,19 @@ export default class SceneComponent implements IScript {
             this.mesh.rotationQuaternion = null;
         }
         this.mesh.ellipsoid = this.mesh.getBoundingInfo().boundingBox.extendSizeWorld.clone();
+
+        // O player não pode colidir com a própria caixa de colisão ("box Collider", filha dele):
+        // ela gira junto quando o robô mira no inimigo e travava/puxava o movimento.
+        // Ela continua valendo para os outros (inimigos), só o player passa a ignorá-la.
+        const OWN_COLLIDER_GROUP = 2;
+        for (const child of this.mesh.getChildMeshes(false)) {
+            if (child.checkCollisions) child.collisionGroup = OWN_COLLIDER_GROUP;
+        }
+        this.mesh.collisionMask = -1 & ~OWN_COLLIDER_GROUP;
         this.playerModel = new PlayerModel(this.mesh);
+        // Armas flutuando em volta do robô (a arma inicial continua no braço).
+        this.weaponOrbit = new WeaponOrbit(this.mesh);
+        this.weaponOrbit.sync(this.statsP.weapons);
 
         this.onKeyDown = (e: KeyboardEvent) => {
             if (e.code === "Escape") {
@@ -546,6 +560,7 @@ export default class SceneComponent implements IScript {
                         weaponId
                     );
                     this.projectiles.push(...newProjectiles);
+                    this.weaponOrbit?.notifyFire(weaponId);
                 }
                 this.weaponTimers[weaponId] = 0;
             }
@@ -575,6 +590,9 @@ export default class SceneComponent implements IScript {
         }
 
         this.playerModel?.update(dt / 1000, Vector3.Distance(previousPosition, this.mesh.position));
+        // Mostra as armas que o jogador tem (muda com os upgrades) e mira no alvo atual.
+        this.weaponOrbit?.sync(this.statsP.weapons);
+        this.weaponOrbit?.update(dt / 1000, target);
 
         if (target) {
             const dx = target.position.x - this.mesh.position.x;
@@ -598,6 +616,8 @@ export default class SceneComponent implements IScript {
         this.ui?.dispose();
 
         this.playerModel?.dispose();
+        this.weaponOrbit?.dispose();
+        this.weaponOrbit = undefined;
         this.playerModel = undefined;
     }
 }

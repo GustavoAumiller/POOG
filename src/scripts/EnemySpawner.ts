@@ -1,13 +1,11 @@
-import { Mesh, MeshBuilder} from "@babylonjs/core/Meshes";
-import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
-import { Texture } from "@babylonjs/core/Materials/Textures/texture";
+import { Mesh, MeshBuilder } from "@babylonjs/core/Meshes";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { IScript, applyScriptOnObject } from "babylonjs-editor-tools";
 import EnemyIA from "./EnemyIA";
 import { ENEMIES } from "../entities/enemy";
 import { GameState } from "../gameState";
-import {AdvancedDynamicTexture, Rectangle} from "@babylonjs/gui";
 import { getEnemyMaterial } from "../entities/textures";
+import { EnemyModel } from "../entities/enemyModel";
 import { Arena } from "../entities/arena";
 export default class EnemySpawner implements IScript {
 
@@ -79,9 +77,22 @@ export default class EnemySpawner implements IScript {
         EnemySpawner.enemies.push(enemyMesh);
         enemyMesh.position.set(spot.x, this.mesh.position.y + radius, spot.z);
         enemyMesh.ellipsoid = new Vector3(radius, radius, radius);
-        enemyMesh.material = getEnemyMaterial(scene, enemyType);
-
         enemyMesh.metadata = enemyMesh.metadata ?? {};
+
+        // Modelo visual (mesmo esquema do robô): o cubo fica invisível e continua cuidando das colisões.
+        let model: EnemyModel | null = null;
+        try {
+            model = new EnemyModel(enemyMesh, enemyType);
+        } catch (error) {
+            console.warn(`Não foi possível criar o modelo do inimigo "${enemyType}"`, error);
+        }
+        enemyMesh.metadata.enemyModel = model;
+
+        // Sem modelo, volta ao cubo com textura.
+        if (!model) {
+            enemyMesh.material = getEnemyMaterial(scene, enemyType);
+        }
+
         enemyMesh.metadata.initialStats = {
             ...stats,
             hp: Math.round(stats.hp * mult.hp),

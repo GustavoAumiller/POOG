@@ -7,6 +7,7 @@ import EnemySpawner from "./EnemySpawner";
 import {AdvancedDynamicTexture, Rectangle} from "@babylonjs/gui";
 import type { Scene } from "@babylonjs/core/scene";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import type { EnemyModel } from "../entities/enemyModel";
 
 const playerCache = new WeakMap<Scene, AbstractMesh>();
 
@@ -72,6 +73,8 @@ export default class EnemyIA implements IScript {
     private dead = false;
     private enemyExtentX = 0;
     private movementDirection = Vector3.Zero();
+    private facingDirection = Vector3.Zero();
+    private previousPosition = Vector3.Zero();
     private hpBg!: Rectangle;
     private hpBar!: Rectangle;
 
@@ -177,6 +180,8 @@ export default class EnemyIA implements IScript {
         const playerExtentX = getPlayerExtent(scene, player);
         const stopDistance = this.enemyExtentX + playerExtentX;
 
+        let moved = 0;
+
         if (distanceSquared > stopDistance * stopDistance) {
             const distance = Math.sqrt(distanceSquared);
             const step = this.stats.speed * frameScale(scene.getEngine().getDeltaTime());
@@ -187,7 +192,22 @@ export default class EnemyIA implements IScript {
                 (dz / distance) * step
             );
 
+            this.previousPosition.copyFrom(this.mesh.position);
             this.mesh.moveWithCollisions(this.movementDirection);
+            moved = Vector3.Distance(this.previousPosition, this.mesh.position);
+        }
+
+        // Anima o modelo: passada pela distância andada, olha para o player e ataca quando encosta.
+        const model = this.mesh.metadata?.enemyModel as EnemyModel | null | undefined;
+        if (model) {
+            const attackDistance = stopDistance * 1.05;
+            this.facingDirection.set(dx, 0, dz);
+            model.update(
+                scene.getEngine().getDeltaTime() / 1000,
+                moved,
+                this.facingDirection,
+                distanceSquared <= attackDistance * attackDistance
+            );
         }
     }
 
