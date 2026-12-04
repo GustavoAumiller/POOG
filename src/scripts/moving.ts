@@ -23,12 +23,15 @@ const CAMERA_KEYS: { [code: string]: number } = {
 /** Quantas opções aparecem a cada nível (a da esquerda é sempre vida ou velocidade). */
 const UPGRADE_CHOICES = 4;
 
+/** Regeneração passiva: 1 de vida a cada 10 s, sem passar da vida máxima. */
+const REGEN_INTERVAL_MS = 10000;
+
 export default class SceneComponent implements IScript {
     // Cópia: upgrades e dano não podem alterar o objeto base em entities/player.ts.
     public statsP: PlayerStats = {
         ...PLAYER.player1,
         weapons: [...PLAYER.player1.weapons],
-        damageLevels: { ...PLAYER.player1.damageLevels },
+        damageMultipliers: { ...PLAYER.player1.damageMultipliers },
     };
     private speed = this.statsP.speed;
     private projectiles: Projectile[] = [];
@@ -38,6 +41,7 @@ export default class SceneComponent implements IScript {
     private hud?: GameUI;
     private gameTime = 0;
     private lastDisplayedSecond = -1;
+    private regenTimer = 0;
     private modelYawOffset = 0; //mudar caso a camera esteja apontado para lugar errado
     private pointerWasLocked = false; // verifica se o mouse esta travado
     private playerModel?: PlayerModel;
@@ -62,7 +66,7 @@ export default class SceneComponent implements IScript {
     private levelUp(): void {
         this.statsP.xp -= this.statsP.xpToNextLevel;
         this.statsP.level += 1;
-        this.statsP.xpToNextLevel = Math.floor(this.statsP.xpToNextLevel * 1.5);
+        this.statsP.xpToNextLevel = Math.floor(this.statsP.xpToNextLevel * 1.3);
         GameState.isPaused = true;
         this.showUpgradeScreen();
     }
@@ -320,6 +324,15 @@ export default class SceneComponent implements IScript {
 
         this.gameTime += dt;
 
+        this.regenTimer += dt;
+        if (this.regenTimer >= REGEN_INTERVAL_MS) {
+            this.regenTimer -= REGEN_INTERVAL_MS;
+            if (this.statsP.hp < this.statsP.maxHp) {
+                this.statsP.hp = Math.min(this.statsP.hp + this.statsP.regenAmount, this.statsP.maxHp);
+                this.refreshHud();
+            }
+        }
+
         const totalSeconds = Math.floor(this.gameTime / 1000);
 
         if (totalSeconds !== this.lastDisplayedSecond) {
@@ -341,6 +354,9 @@ export default class SceneComponent implements IScript {
             let fireRateMultiplier = weapon.fireRateMultiplier;
             if (weaponId === "fast_gun") {
                 fireRateMultiplier += this.statsP.fastGunBonusAtkSpeed;
+            }
+            if (weaponId === "default") {
+                fireRateMultiplier *= this.statsP.defaultFireMultiplier;
             }
 
             const fireCooldown = (1000 / this.statsP.atkspeed) / fireRateMultiplier;

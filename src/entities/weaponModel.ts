@@ -8,7 +8,7 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { getWeapon } from "./guns";
-import { FORWARD, getModelMaterial, ModelMaterialOptions, ModelParts } from "./modelParts";
+import { FORWARD, getModelMaterial, ModelMaterialOptions, ModelParts, SIDEWAYS } from "./modelParts";
 import { ROBOT_COLORS } from "./playerModel";
 
 /** Ajustes da órbita (em unidades do modelo do robô: o robô tem 100 de altura). */
@@ -51,7 +51,7 @@ interface WeaponBuild {
     animate: (state: WeaponAnimationState) => void;
 }
 
-type WeaponBuilder = (k: ModelParts, body: TransformNode, mats: WeaponMaterials) => WeaponBuild;
+export type WeaponBuilder = (k: ModelParts, body: TransformNode, mats: WeaponMaterials) => WeaponBuild;
 
 /**
  * Armas flutuando em volta do robô. Mesmo esquema do PlayerModel: o modelo é preso ao
@@ -204,9 +204,9 @@ export class WeaponOrbit {
 // ---------------------------------------------------------------------
 //  Materiais: paleta do robô + a cor do tiro de cada arma como luz
 // ---------------------------------------------------------------------
-type WeaponMaterials = ReturnType<typeof weaponMaterials>;
+export type WeaponMaterials = ReturnType<typeof weaponMaterials>;
 
-function weaponMaterials(scene: Scene, id: string) {
+export function weaponMaterials(scene: Scene, id: string) {
     const mat = (name: string, hex: string, options?: ModelMaterialOptions) =>
         getModelMaterial(scene, `weapon-${id}-${name}`, hex, options);
     const accent = getWeapon(id).color.toHexString();
@@ -357,7 +357,28 @@ const doubleShotgun: WeaponBuilder = (k, body, m) => {
     };
 };
 
-const WEAPON_BUILDERS: { [weaponId: string]: WeaponBuilder } = {
+// ---------------------------------------------------------------------
+//  Arma inicial: o próprio braço do robô com o blaster. Não flutua na órbita;
+//  o modelo existe para a miniatura do upgrade (o braço é girado para apontar para +Z).
+// ---------------------------------------------------------------------
+const armBlaster: WeaponBuilder = (k, body, m) => {
+    const arm = k.pivot("arm", body, 0, -16, -11.5);
+    arm.rotation.x = -Math.PI / 2;
+    k.box("shoulder", arm, [16, 15, 23], [0, 3, 0], m.armor);
+    k.box("shoulder-stripe", arm, [17, 3, 17], [0, 5, 0], m.trim);
+    k.box("upper-arm", arm, [10, 17, 12], [0, -10, 0], m.dark);
+    k.cylinder("elbow", arm, 12, 9, [0, -19, 0], m.joints, SIDEWAYS);
+    k.box("forearm", arm, [13, 13, 15], [0, -26, 1], m.armor);
+    k.box("hand", arm, [10, 7, 11], [0, -35, 2], m.dark);
+    k.box("blaster", arm, [12, 12, 27], [0, -28, 18], m.dark);
+    k.box("blaster-cover", arm, [14, 5, 18], [0, -20, 17], m.armor);
+    k.cylinder("barrel", arm, 12, 8, [0, -28, 36], m.trim, FORWARD);
+    k.cylinder("muzzle", arm, 2, 5, [0, -28, 43], m.light, FORWARD);
+    return { length: 0, animate: () => {} };
+};
+
+export const WEAPON_BUILDERS: { [weaponId: string]: WeaponBuilder } = {
+    default: armBlaster,
     plasma_cannon: plasmaRifle,
     fast_gun: rotaryGun,
     shotgun: doubleShotgun,

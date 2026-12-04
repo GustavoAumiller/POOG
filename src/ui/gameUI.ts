@@ -1,5 +1,6 @@
 import type { Upgrade } from "../entities/upgrade";
 import { WEAPONS } from "../entities/guns";
+import { modelPreview } from "./modelPreview";
 
 /**
  * Interface do jogo em HTML/CSS sobre o canvas: HUD (vida, nível, XP, tempo)
@@ -191,6 +192,7 @@ kbd {
 }
 .sa-card .name { font-size: 1.1rem; font-weight: 700; line-height: 1.25; padding-right: 26px; }
 .sa-card .desc { font-size: 0.92rem; line-height: 1.35; color: var(--muted); }
+.sa-card .thumb { width: 100%; height: 96px; object-fit: contain; margin: 2px 0 4px; pointer-events: none; }
 
 `;
 
@@ -216,6 +218,14 @@ function accentFor(upgrade: Upgrade): string {
 function tagFor(upgrade: Upgrade): string {
     if (!upgrade.weaponId) return upgrade.id === "life" ? "Jogador · Vida" : "Jogador · Movimento";
     return WEAPONS[upgrade.weaponId]?.label ?? upgrade.weaponId;
+}
+
+/** Miniatura 3D do upgrade: a da arma, ou o ícone de vida/velocidade. */
+function iconFor(upgrade: Upgrade): string {
+    const modelId = upgrade.weaponId ?? upgrade.iconModel;
+    if (!modelId) return "";
+    // A imagem é preenchida depois, quando a miniatura estiver pronta (ver showUpgrades).
+    return `<img class="thumb" data-model="${escapeHtml(modelId)}" alt="">`;
 }
 
 function escapeHtml(text: string): string {
@@ -292,6 +302,9 @@ export class GameUI {
     // ------------------------------------------------------------------
 
     public showStart(onStart: () => void): void {
+        // Gera as miniaturas das armas já na tela inicial, para os cards não ficarem vazios.
+        for (const id of [...Object.keys(WEAPONS), "icon_life", "icon_speed"]) void modelPreview(id);
+
         this.openOverlay(`
             <div class="sa-modal">
                 <div class="sa-kicker">Sobreviva</div>
@@ -323,6 +336,7 @@ export class GameUI {
         const cards = choices.map((u, i) => `
             <button class="sa-card" data-index="${i}" style="--accent:${accentFor(u)}">
                 <span class="key">${i + 1}</span>
+                ${iconFor(u)}
                 <span class="tag">${escapeHtml(tagFor(u))}</span>
                 <span class="name">${escapeHtml(u.label)}</span>
                 <span class="desc">${escapeHtml(u.description)}</span>
@@ -338,6 +352,15 @@ export class GameUI {
                 <p class="sa-help">Clique ou pressione <kbd>1</kbd> a <kbd>${choices.length}</kbd></p>
             </div>
         `);
+
+        // Preenche as miniaturas quando ficarem prontas (normalmente já estão, geradas no início).
+        const overlay = this.overlay;
+        overlay?.querySelectorAll<HTMLImageElement>("img.thumb[data-model]").forEach((img) => {
+            const modelId = img.dataset.model ?? "";
+            void modelPreview(modelId).then((src) => {
+                if (src && img.isConnected && this.overlay === overlay) img.src = src;
+            });
+        });
 
         const pick = (index: number) => {
             const upgrade = choices[index];

@@ -11,10 +11,21 @@ export interface PlayerStats {
     shotgunBonusProjectiles: number;
     shotgunBonusSpread: number;
     fastGunBonusAtkSpeed: number;
-    // Níveis de upgrade de dano por arma (id da arma -> quantidade de upgrades pegos).
-    damageLevels: { [weaponId: string]: number };
+    // Multiplicador de dano acumulado por arma (id da arma -> multiplicador; ausente = 1).
+    damageMultipliers: { [weaponId: string]: number };
     plasmaBonusPierce: number;
     plasmaBonusSize: number;
+    // Ricochete da arma inicial: saltos extras e eficiência de cada salto (fração do dano inicial).
+    ricochetCount: number;
+    ricochetEfficiency: number;
+    // Upgrades especiais (níveis múltiplos de 10).
+    regenAmount: number;
+    defaultFireMultiplier: number;
+    fastGunBonusProjectiles: number;
+    fastGunBonusSpread: number;
+    shotgunForkUpgrades: number;
+    plasmaTrailUpgrades: number;
+    lifeUpgrades: number;
 }
 
 export const PLAYER = {
@@ -26,13 +37,22 @@ export const PLAYER = {
         atkspeed: 2,
         level: 1,
         xp: 0,
-        xpToNextLevel: 100,
+        xpToNextLevel: 50,
         weapons: ["default"],
         shotgunBonusProjectiles: 0,
         shotgunBonusSpread: 0,
         fastGunBonusAtkSpeed: 0,
-        damageLevels: {},
+        damageMultipliers: {},
         plasmaBonusPierce: 0,
         plasmaBonusSize: 0,
+        ricochetCount: 0,
+        ricochetEfficiency: 0.3,
+        regenAmount: 1,
+        defaultFireMultiplier: 1,
+        fastGunBonusProjectiles: 0,
+        fastGunBonusSpread: 0,
+        shotgunForkUpgrades: 0,
+        plasmaTrailUpgrades: 0,
+        lifeUpgrades: 0,
     },
 };
