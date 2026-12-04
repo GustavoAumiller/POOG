@@ -48,7 +48,7 @@ const sniper: BulletBuilder = (k, root, mat) => {
     k.cylinder("rim", root, 10, 96, [0, 0, -124], rim, FORWARD, { tessellation: 16 });
     k.cylinder("band-1", root, 6, 94, [0, 0, -95], rim, FORWARD, { tessellation: 16 });
     k.cylinder("band-2", root, 6, 94, [0, 0, -30], rim, FORWARD, { tessellation: 16 });
-    // ombro mais curto: ajustado no Babylon Editor
+
     k.cylinder("shoulder", root, 24, 90, [0, 0, 12], casing, FORWARD, { top: 56, tessellation: 16 })
         .scaling.set(0.99, 0.8, 0.85);
     k.cylinder("bullet", root, 30, 56, [0, 0, 39], tip, FORWARD, { tessellation: 16 });
@@ -81,7 +81,7 @@ const shotgun: BulletBuilder = (k, root, mat) => {
     k.cylinder("brass", shell, 34, 106, [0, 0, -53], brass, FORWARD, { tessellation: 14 });
     k.cylinder("brass-rim", shell, 8, 118, [0, 0, -72], brass, FORWARD, { tessellation: 14 });
     k.cylinder("primer", shell, 3, 30, [0, 0, -77], redDark, FORWARD, { tessellation: 12 });
-    // faixa mais larga: ajustada no Babylon Editor
+    
     k.cylinder("band", shell, 14, 102, [0, 0, 8], redDark, FORWARD, { tessellation: 14 }).scaling.x = 1.05;
     return { outline: { color: "#000000", width: 1.6 } };
 };
